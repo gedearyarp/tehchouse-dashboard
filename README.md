@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TEHC HOUSE Client Dashboard
 
-## Getting Started
+Satu workspace per klien di `dashboard.tehchouse.com`.
 
-First, run the development server:
+| Halaman | Untuk | Isi |
+| --- | --- | --- |
+| `/:slug` | Klien | Onboarding (info dasar, pertanyaan, upload dokumen), PRD (Setuju / Minta revisi, sign-off, PDF) |
+| `/:slug/dev` | Tim | PRD + catatan teknis, Onboarding, Meetings |
+| `/api/mcp` | Claude | MCP server, 1 token untuk semua workspace |
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Tanpa login. Slug workspace acak, jadi link = akses. Jangan share link `/dev` ke klien.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Setup
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. `cp .env.example .env.local`, lalu isi:
+   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` dan `SUPABASE_SERVICE_ROLE_KEY`: Supabase > Project Settings > API Keys
+   - `MCP_TOKEN`: `openssl rand -hex 32`
+2. Schema ada di `supabase/migrations/0001_init.sql` (sudah di-apply ke project Supabase). Semua tabel pakai prefix `dash_`, RLS aktif tanpa policy, jadi hanya server (service role) yang bisa akses.
+3. `npm install && npm run dev`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Deploy (Vercel)
 
-## Learn More
+1. Import repo ini di Vercel, isi env yang sama.
+2. Tambah domain `dashboard.tehchouse.com`, lalu buat record CNAME `dashboard` ke `cname.vercel-dns.com`.
 
-To learn more about Next.js, take a look at the following resources:
+## Pakai MCP
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+URL: `https://dashboard.tehchouse.com/api/mcp?token=<MCP_TOKEN>`
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **Claude.ai / Claude Desktop**: Settings > Connectors > Add custom connector, tempel URL di atas.
+- **Claude Code**: `claude mcp add --transport http tehchouse https://dashboard.tehchouse.com/api/mcp --header "Authorization: Bearer <MCP_TOKEN>"`
 
-## Deploy on Vercel
+Tools: `create_workspace`, `list_workspaces`, `get_workspace`, `add_meeting`, `get_meeting`, `upsert_requirement`, `upsert_question`, `update_onboarding`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Contoh prompt:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- "Bikin workspace baru buat PT XYZ"
+- "Ini transkrip kickoff dengan XYZ, simpan ke workspace-nya lalu update PRD, pertanyaan, dan onboarding"
+
+## Aturan status PRD
+
+- Semua tulisan AI dan edit tim (judul, deskripsi, modul) membuat item jadi `Draft`.
+- Klien klik Setuju → `Confirmed`, Minta revisi → `Revisi`.
+- AI tidak bisa mengubah item `Confirmed`. Edit catatan teknis tidak mengubah status.
+- Sign-off bisa setelah semua item `Confirmed`. Item yang berubah setelah sign-off ditandai, klien perlu sign-off ulang.
