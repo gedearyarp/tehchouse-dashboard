@@ -29,8 +29,16 @@ export default async function ClientPage({
   const { tab: tabParam } = await searchParams;
   const bundle = await getWorkspaceBundle(slug);
   if (!bundle || bundle.workspace.archived) notFound();
-  const { workspace, requirements, reviews, questions, documents } = bundle;
+  const { workspace, reviews, questions, documents } = bundle;
   const tab = TABS.some((t) => t.key === tabParam) ? tabParam : "onboarding";
+  // Props ke client component ikut terkirim ke browser, jadi buang semua yang internal.
+  const requirements = bundle.requirements.map((r) => ({
+    ...r,
+    tech_notes: "",
+    source_meeting_id: null,
+    updated_by: "",
+  }));
+  const signoff = workspace.signoff ? { ...workspace.signoff, snapshot: [] } : null;
 
   return (
     <ReviewerProvider>
@@ -69,7 +77,7 @@ export default async function ClientPage({
             clientName={workspace.client_name}
             requirements={requirements}
             reviews={reviews}
-            signoff={workspace.signoff}
+            signoff={signoff}
           />
         ) : (
           <OnboardingTab slug={slug} onboarding={workspace.onboarding} questions={questions} documents={documents} />
