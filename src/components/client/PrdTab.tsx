@@ -137,7 +137,7 @@ function RequirementRow({
   };
 
   return (
-    <article className="panel border-0 bg-transparent backdrop-blur-none">
+    <article className="p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <h3 className="min-w-0 flex-1 text-[16px] leading-snug font-semibold text-ink">{req.title}</h3>
         <div className="flex shrink-0 items-center gap-1.5">

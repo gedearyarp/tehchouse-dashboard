@@ -50,7 +50,7 @@ h3 {
     @apply w-full rounded-none border border-line bg-bg px-3 py-2.5 text-sm text-ink placeholder:text-ink-4 outline-none transition-colors duration-150 hover:border-line-strong focus:border-orange;
   }
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-none bg-orange px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-orange-hover disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-orange;
+    @apply inline-flex items-center justify-center gap-2 rounded-none bg-orange px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-orange-hover disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-4;
   }
   .btn-secondary {
     @apply inline-flex items-center justify-center gap-2 rounded-none border border-line-strong px-4 py-2.5 text-sm font-medium text-ink transition-colors duration-150 hover:border-ink-4 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40;
