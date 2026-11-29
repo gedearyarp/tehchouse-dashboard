@@ -169,6 +169,24 @@ export function Kanban({ slug, tasks, requirements }: { slug: string; tasks: Tas
           task={editing}
           requirements={requirements}
           onClose={() => setEditing(null)}
+          onLocalChange={(id, patch) =>
+            setLocal((l) =>
+              patch === null
+                ? l.filter((t) => t.id !== id)
+                : l.map((t) => {
+                    if (t.id !== id) return t;
+                    const moved = patch.status && patch.status !== t.status;
+                    const lastInCol = Math.max(0, ...l.filter((x) => x.status === patch.status).map((x) => x.sort_order));
+                    return {
+                      ...t,
+                      ...patch,
+                      ...(moved
+                        ? { sort_order: lastInCol + 1, completed_at: patch.status === "done" ? new Date().toISOString() : null }
+                        : {}),
+                    };
+                  }),
+            )
+          }
         />
       )}
     </div>
@@ -229,11 +247,14 @@ function TaskEditor({
   task,
   requirements,
   onClose,
+  onLocalChange,
 }: {
   slug: string;
   task: Task;
   requirements: ReqLite[];
   onClose: () => void;
+  /** Optimistic update of the board; null removes the card. */
+  onLocalChange: (id: string, patch: Partial<Task> | null) => void;
 }) {
   const [v, setV] = useState({
     title: task.title,
@@ -255,11 +276,13 @@ function TaskEditor({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const act = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
+  const act = (fn: () => Promise<{ ok: boolean; error?: string }>, patch: Partial<Task> | null) =>
     start(async () => {
       const res = await fn();
-      if (res.ok) onClose();
-      else setErr(res.error ?? "Something went wrong");
+      if (res.ok) {
+        onLocalChange(task.id, patch);
+        onClose();
+      } else setErr(res.error ?? "Something went wrong");
     });
 
   return (
@@ -269,17 +292,15 @@ function TaskEditor({
         className="relative flex h-full w-full max-w-[460px] flex-col border-l border-line bg-surface"
         onSubmit={(e) => {
           e.preventDefault();
-          act(() =>
-            saveTask(slug, {
-              id: task.id,
-              title: v.title,
-              description: v.description,
-              status: v.status,
-              assignee: v.assignee || null,
-              due_date: v.due_date || null,
-              requirement_id: v.requirement_id || null,
-            }),
-          );
+          const patch = {
+            title: v.title.trim(),
+            description: v.description,
+            status: v.status,
+            assignee: v.assignee.trim() || null,
+            due_date: v.due_date || null,
+            requirement_id: v.requirement_id || null,
+          };
+          act(() => saveTask(slug, { id: task.id, ...patch }), patch);
         }}
       >
         <div className="flex items-center justify-between border-b border-line px-6 py-4">
@@ -345,7 +366,7 @@ function TaskEditor({
           {asking ? (
             <span className="inline-flex items-center gap-1 text-xs">
               <span className="text-ink-3">Delete?</span>
-              <button type="button" className="btn-ghost text-danger" onClick={() => act(() => removeTask(slug, task.id))}>
+              <button type="button" className="btn-ghost text-danger" onClick={() => act(() => removeTask(slug, task.id), null)}>
                 Yes
               </button>
               <button type="button" className="btn-ghost" onClick={() => setAsking(false)}>

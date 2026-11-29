@@ -4,8 +4,8 @@ Satu workspace per klien di `dashboard.tehchouse.com`.
 
 | Halaman | Untuk | Isi |
 | --- | --- | --- |
-| `/:slug` | Klien | Onboarding (info dasar, pertanyaan, upload dokumen), PRD (Setuju / Minta revisi, sign-off, PDF) |
-| `/:slug/dev` | Tim | PRD + catatan teknis, Onboarding, Meetings |
+| `/:slug` | Klien | Overview (ringkasan proyek, progres, info publik), Requirements (Approve / Request changes, sign-off, PDF), Weekly updates |
+| `/:slug/dev` | Tim | Overview (info klien publik + internal, open questions, dokumen), Requirements + tech notes, Kanban, Weekly reports, Meetings |
 | `/api/mcp` | Claude | MCP server, 1 token untuk semua workspace |
 
 Tanpa login. Slug workspace acak, jadi link = akses. Jangan share link `/dev` ke klien.
@@ -30,7 +30,9 @@ URL: `https://dashboard.tehchouse.com/api/mcp?token=<MCP_TOKEN>`
 - **Claude.ai / Claude Desktop**: Settings > Connectors > Add custom connector, tempel URL di atas.
 - **Claude Code**: `claude mcp add --transport http tehchouse https://dashboard.tehchouse.com/api/mcp --header "Authorization: Bearer <MCP_TOKEN>"`
 
-Tools: `create_workspace`, `list_workspaces`, `get_workspace`, `add_meeting`, `get_meeting`, `upsert_requirement`, `upsert_question`, `update_onboarding`.
+Tools: `create_workspace`, `list_workspaces`, `get_workspace`, `add_meeting`, `get_meeting`, `upsert_requirement`, `upsert_question`, `update_onboarding`, `upsert_task`, `draft_weekly_report`.
+
+UI dan semua konten dalam bahasa Inggris.
 
 Contoh prompt:
 
@@ -43,3 +45,10 @@ Contoh prompt:
 - Klien klik Setuju → `Confirmed`, Minta revisi → `Revisi`.
 - AI tidak bisa mengubah item `Confirmed`. Edit catatan teknis tidak mengubah status.
 - Sign-off bisa setelah semua item `Confirmed`. Item yang berubah setelah sign-off ditandai, klien perlu sign-off ulang.
+- Klien klik Request changes → otomatis jadi kartu "Revise: ..." di kolom To do Kanban.
+
+## Weekly reports
+
+- Draft hanya terlihat tim. Publish → muncul di tab Weekly updates klien.
+- "Pull from board" mengisi Done (task selesai minggu itu) dan In progress dari Kanban.
+- AI hanya bisa bikin/ubah draft, tidak bisa publish.
