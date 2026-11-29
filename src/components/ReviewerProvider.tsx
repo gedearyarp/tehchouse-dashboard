@@ -7,7 +7,7 @@ export type Reviewer = { name: string; title: string };
 
 type Ctx = {
   reviewer: Reviewer | null;
-  /** Mengembalikan identitas, atau menampilkan form nama dulu kalau belum ada. */
+  /** Returns the identity, or asks for a name first if there is none yet. */
   ensureReviewer: () => Promise<Reviewer | null>;
   clearReviewer: () => void;
 };
@@ -31,7 +31,7 @@ function save(r: Reviewer | null) {
     if (r) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(r));
     else window.localStorage.removeItem(STORAGE_KEY);
   } catch {
-    // localStorage tidak tersedia: identitas tetap dipakai selama halaman terbuka
+    // localStorage unavailable: identity is kept while the page is open
   }
 }
 
@@ -86,29 +86,29 @@ export function ReviewerProvider({ children }: { children: React.ReactNode }) {
       {children}
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="reviewer-title">
-          <button className="absolute inset-0 bg-black/75" onClick={() => close(null)} aria-label="Tutup" />
+          <button className="absolute inset-0 bg-black/75" onClick={() => close(null)} aria-label="Close" />
           <form onSubmit={submit} className="relative w-full max-w-sm border border-line bg-surface p-6">
-            <p className="label-mono">[ Identitas ]</p>
+            <p className="label-mono">[ Your details ]</p>
             <h2 id="reviewer-title" className="mt-3 font-heading text-xl font-bold">
-              Siapa yang mengisi?
+              Who is reviewing?
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-ink-2">
-              Nama dan jabatan dicatat di setiap jawaban dan persetujuan. Cukup isi sekali di perangkat ini.
+              Your name and role are recorded with every answer and approval. You only need to enter them once on this device.
             </p>
             <label className="mt-5 block">
-              <span className="text-sm font-medium text-ink-2">Nama</span>
+              <span className="text-sm font-medium text-ink-2">Name</span>
               <input autoFocus className="input mt-1.5" value={name} onChange={(e) => setName(e.target.value)} required />
             </label>
             <label className="mt-4 block">
-              <span className="text-sm font-medium text-ink-2">Jabatan</span>
-              <input className="input mt-1.5" placeholder="misal Direktur Operasional" value={title} onChange={(e) => setTitle(e.target.value)} />
+              <span className="text-sm font-medium text-ink-2">Role</span>
+              <input className="input mt-1.5" placeholder="e.g. Operations Director" value={title} onChange={(e) => setTitle(e.target.value)} />
             </label>
             <div className="mt-6 flex justify-end gap-2">
               <button type="button" className="btn-secondary" onClick={() => close(null)}>
-                Batal
+                Cancel
               </button>
               <button type="submit" className="btn-primary" disabled={!name.trim()}>
-                Lanjutkan
+                Continue
               </button>
             </div>
           </form>
@@ -120,7 +120,7 @@ export function ReviewerProvider({ children }: { children: React.ReactNode }) {
 
 export function useReviewer() {
   const ctx = useContext(ReviewerContext);
-  if (!ctx) throw new Error("useReviewer harus di dalam ReviewerProvider");
+  if (!ctx) throw new Error("useReviewer must be used inside ReviewerProvider");
   return ctx;
 }
 
@@ -129,7 +129,7 @@ export function ReviewerBadge() {
   if (!reviewer) {
     return (
       <button className="inline-flex items-center gap-2 text-xs text-ink-3 transition-colors hover:text-ink" onClick={() => ensureReviewer()}>
-        <UserRound size={14} /> Isi nama kamu
+        <UserRound size={14} /> Add your name
       </button>
     );
   }
@@ -142,7 +142,7 @@ export function ReviewerBadge() {
         <p className="truncate font-medium text-ink">{reviewer.name}</p>
         {reviewer.title && <p className="truncate text-ink-3">{reviewer.title}</p>}
         <button className="mt-1 text-ink-4 underline-offset-2 transition-colors hover:text-ink hover:underline" onClick={clearReviewer}>
-          Bukan kamu? Ganti
+          Not you? Switch
         </button>
       </div>
     </div>

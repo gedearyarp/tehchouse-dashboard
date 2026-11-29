@@ -15,9 +15,9 @@ export type NavItem = {
   key: keyof typeof ICONS;
   label: string;
   href: string;
-  /** Progres singkat di kanan, misal "3/10" */
+  /** Short progress on the right, e.g. "3/10" */
   meta?: string;
-  /** Titik oranye: ada yang menunggu aksi */
+  /** Orange dot: something is waiting for action */
   attention?: boolean;
 };
 
@@ -57,7 +57,7 @@ export function Shell({
         <p className="mt-2 font-heading text-lg leading-snug font-semibold text-ink">{clientName}</p>
       </div>
 
-      <nav className="flex-1 px-3 py-4" aria-label="Menu workspace">
+      <nav className="flex-1 px-3 py-4" aria-label="Workspace navigation">
         <ul className="space-y-1">
           {items.map((item) => {
             const Icon = ICONS[item.key];
@@ -77,7 +77,7 @@ export function Shell({
                   />
                   <Icon size={16} strokeWidth={1.75} className={isActive ? "text-orange" : "text-ink-4 group-hover:text-ink-2"} />
                   <span className="flex-1 font-medium">{item.label}</span>
-                  {item.attention && <span className="h-1.5 w-1.5 bg-orange" aria-label="Butuh aksi" />}
+                  {item.attention && <span className="h-1.5 w-1.5 bg-orange" aria-label="Needs action" />}
                   {item.meta && <span className="font-mono text-[11px] text-ink-4">{item.meta}</span>}
                 </Link>
               </li>
@@ -103,7 +103,7 @@ export function Shell({
         <button
           className="btn-ghost -mr-2"
           onClick={() => setOpen(true)}
-          aria-label="Buka menu"
+          aria-label="Open menu"
           aria-expanded={open}
         >
           <span className="max-w-[180px] truncate text-ink-2">{items.find((i) => i.key === active)?.label}</span>
@@ -114,9 +114,9 @@ export function Shell({
       {/* Mobile drawer */}
       {open && (
         <div className="no-print fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true">
-          <button className="absolute inset-0 bg-black/70" onClick={() => setOpen(false)} aria-label="Tutup menu" />
+          <button className="absolute inset-0 bg-black/70" onClick={() => setOpen(false)} aria-label="Close menu" />
           <div className="absolute inset-y-0 left-0 w-[84%] max-w-[300px] border-r border-line bg-surface">
-            <button className="btn-ghost absolute top-4 right-3" onClick={() => setOpen(false)} aria-label="Tutup menu">
+            <button className="btn-ghost absolute top-4 right-3" onClick={() => setOpen(false)} aria-label="Close menu">
               <X size={18} />
             </button>
             {sidebar}
@@ -159,7 +159,7 @@ export function PageHeader({
 export function DevLink({ href }: { href: string }) {
   return (
     <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-ink-3 transition-colors hover:text-ink">
-      Lihat halaman klien <ExternalLink size={12} />
+      View client page <ExternalLink size={12} />
     </a>
   );
 }

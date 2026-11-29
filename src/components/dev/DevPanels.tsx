@@ -28,24 +28,24 @@ function useAction() {
   return { pending, err, run };
 }
 
-/** Tombol hapus dengan konfirmasi inline, tanpa dialog browser. */
+/** Delete button with inline confirmation, no browser dialog. */
 function DeleteButton({ onConfirm, disabled }: { onConfirm: () => void; disabled?: boolean }) {
   const [asking, setAsking] = useState(false);
   if (asking) {
     return (
       <span className="inline-flex items-center gap-1 text-xs">
-        <span className="text-ink-3">Hapus?</span>
+        <span className="text-ink-3">Delete?</span>
         <button className="btn-ghost text-danger" disabled={disabled} onClick={onConfirm}>
-          Ya
+          Yes
         </button>
         <button className="btn-ghost" onClick={() => setAsking(false)}>
-          Batal
+          Cancel
         </button>
       </span>
     );
   }
   return (
-    <button className="btn-ghost text-xs" onClick={() => setAsking(true)} aria-label="Hapus">
+    <button className="btn-ghost text-xs" onClick={() => setAsking(true)} aria-label="Delete">
       <Trash2 size={14} />
     </button>
   );
@@ -75,7 +75,7 @@ export function DevPrd({
     <div>
       <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
         {groups.length > 1 ? (
-          <nav className="flex flex-wrap gap-2" aria-label="Lompat ke modul">
+          <nav className="flex flex-wrap gap-2" aria-label="Jump to module">
             {groups.map(([module, items]) => (
               <a key={module} href={`#${moduleAnchor(module)}`} className="border border-line px-3 py-1.5 text-xs text-ink-2 hover:border-ink-4 hover:text-ink">
                 {module} <span className="ml-1 font-mono text-ink-4">{items.length}</span>
@@ -87,7 +87,7 @@ export function DevPrd({
         )}
         {!adding && (
           <button className="btn-primary" onClick={() => setAdding(true)}>
-            <Plus size={15} /> Tambah requirement
+            <Plus size={15} /> Add requirement
           </button>
         )}
       </div>
@@ -100,7 +100,7 @@ export function DevPrd({
 
       {requirements.length === 0 && !adding && (
         <div className="panel text-sm leading-relaxed text-ink-2">
-          Belum ada requirement. Tambahkan manual, atau simpan transkrip di tab Meetings lalu minta Claude menyusunnya.
+          No requirements yet. Add one manually, or save a transcript in Meetings and ask Claude to draft them.
         </div>
       )}
 
@@ -161,7 +161,7 @@ function DevRequirement({
       {req.description && <p className="mt-2 max-w-[68ch] text-[15px] leading-relaxed whitespace-pre-wrap text-ink-2">{req.description}</p>}
       {req.tech_notes && (
         <div className="mt-4 border-l-2 border-blue/60 bg-bg/60 px-4 py-3">
-          <p className="label-mono text-blue">Catatan teknis</p>
+          <p className="label-mono text-blue">Tech notes</p>
           <p className="mt-1.5 font-mono text-xs leading-relaxed whitespace-pre-wrap text-ink-2">{req.tech_notes}</p>
         </div>
       )}
@@ -169,14 +169,14 @@ function DevRequirement({
         <div className="mt-4 border-l-2 border-orange pl-3">
           <p className="text-sm whitespace-pre-wrap text-ink">{review.comment}</p>
           <p className="mt-1 text-xs text-ink-4">
-            Revisi dari {review.reviewer_name}, {formatDate(review.created_at)}
+            Change request from {review.reviewer_name}, {formatDate(review.created_at)}
           </p>
         </div>
       )}
       <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-ink-4">
         <span>
-          Diubah {req.updated_by === "ai" ? "AI" : "tim"}, {formatDate(req.updated_at)}
-          {source ? ` / dari meeting "${source}"` : ""}
+          Updated by {req.updated_by === "ai" ? "AI" : "team"}, {formatDate(req.updated_at)}
+          {source ? ` / from meeting "${source}"` : ""}
         </span>
         <span className="flex-1" />
         <button className="btn-ghost text-xs" onClick={() => setEditing(true)}>
@@ -213,7 +213,7 @@ function RequirementForm({
     e.preventDefault();
     let input: Parameters<typeof saveRequirement>[1] = { ...v };
     if (req) {
-      // Kirim hanya field yang berubah, supaya edit catatan teknis tidak mereset status.
+      // Only send changed fields, so editing tech notes doesn't reset the status.
       input = { id: req.id };
       for (const k of ["module", "title", "description", "tech_notes"] as const) {
         if (v[k] !== req[k]) input[k] = v[k];
@@ -225,10 +225,10 @@ function RequirementForm({
 
   return (
     <form onSubmit={submit} className="border border-line-strong bg-surface p-5 sm:p-6">
-      <p className="label-mono">{req ? "[ Edit requirement ]" : "[ Requirement baru ]"}</p>
+      <p className="label-mono">{req ? "[ Edit requirement ]" : "[ New requirement ]"}</p>
       <div className="mt-4 grid gap-4 sm:grid-cols-3">
         <label>
-          <span className="text-sm font-medium text-ink-2">Modul</span>
+          <span className="text-sm font-medium text-ink-2">Module</span>
           <input className="input mt-1.5" list="module-options" value={v.module} onChange={(e) => setV({ ...v, module: e.target.value })} required />
           <datalist id="module-options">
             {modules.map((m) => (
@@ -237,31 +237,31 @@ function RequirementForm({
           </datalist>
         </label>
         <label className="sm:col-span-2">
-          <span className="text-sm font-medium text-ink-2">Judul</span>
+          <span className="text-sm font-medium text-ink-2">Title</span>
           <input className="input mt-1.5" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} required />
         </label>
       </div>
       <label className="mt-4 block">
-        <span className="text-sm font-medium text-ink-2">Deskripsi</span>
-        <span className="ml-2 text-xs text-ink-4">dibaca klien</span>
+        <span className="text-sm font-medium text-ink-2">Description</span>
+        <span className="ml-2 text-xs text-ink-4">visible to client</span>
         <textarea rows={4} className="input mt-1.5 resize-y" value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} />
       </label>
       <label className="mt-4 block">
-        <span className="text-sm font-medium text-ink-2">Catatan teknis</span>
-        <span className="ml-2 text-xs text-ink-4">internal</span>
+        <span className="text-sm font-medium text-ink-2">Tech notes</span>
+        <span className="ml-2 text-xs text-ink-4">internal only</span>
         <textarea rows={3} className="input mt-1.5 resize-y font-mono text-xs" value={v.tech_notes} onChange={(e) => setV({ ...v, tech_notes: e.target.value })} />
       </label>
       {resetsStatus && (
         <p className="mt-4 border-l-2 border-orange pl-3 text-xs text-ink-2">
-          Mengubah modul, judul, atau deskripsi akan mengembalikan status ke Perlu review, jadi klien perlu approve ulang.
+          Changing the module, title, or description sets the status back to Needs review, so the client will need to approve it again.
         </p>
       )}
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <button className="btn-primary" disabled={pending}>
-          {pending ? "Menyimpan..." : req ? "Simpan perubahan" : "Tambah requirement"}
+          {pending ? "Saving..." : req ? "Save changes" : "Add requirement"}
         </button>
         <button type="button" className="btn-ghost" onClick={onDone}>
-          Batal
+          Cancel
         </button>
         {err && <span className="text-sm text-danger">{err}</span>}
       </div>
@@ -289,8 +289,8 @@ export function DevOnboarding({
     <div className="space-y-12">
       <section>
         <div className="mb-4 flex items-baseline justify-between">
-          <h2 className="font-heading text-xl font-semibold">Pertanyaan untuk klien</h2>
-          <span className="font-mono text-xs text-ink-4">{open} belum dijawab</span>
+          <h2 className="font-heading text-xl font-semibold">Questions for the client</h2>
+          <span className="font-mono text-xs text-ink-4">{open} unanswered</span>
         </div>
         <form
           className="flex gap-2"
@@ -299,9 +299,9 @@ export function DevOnboarding({
             run(() => saveQuestion(slug, { question: q }), () => setQ(""));
           }}
         >
-          <input className="input" placeholder="Tulis pertanyaan baru untuk klien" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input" placeholder="Write a new question for the client" value={q} onChange={(e) => setQ(e.target.value)} />
           <button className="btn-primary shrink-0" disabled={pending || !q.trim()}>
-            <Plus size={15} /> Tambah
+            <Plus size={15} /> Add
           </button>
         </form>
         {err && <p className="mt-2 text-sm text-danger">{err}</p>}
@@ -316,7 +316,7 @@ export function DevOnboarding({
                       {item.answer} <span className="text-xs text-ink-4">/ {item.answered_by}</span>
                     </p>
                   ) : (
-                    <p className="mt-1.5 text-xs text-orange">Belum dijawab</p>
+                    <p className="mt-1.5 text-xs text-orange">Unanswered</p>
                   )}
                 </div>
                 <DeleteButton disabled={pending} onConfirm={() => run(() => removeQuestion(slug, item.id))} />
@@ -327,21 +327,21 @@ export function DevOnboarding({
       </section>
 
       <section>
-        <h2 className="mb-4 font-heading text-xl font-semibold">Info dasar</h2>
+        <h2 className="mb-4 font-heading text-xl font-semibold">Company details</h2>
         <dl className="grid gap-px border border-line bg-line sm:grid-cols-2">
           {ONBOARDING_FIELDS.map((f) => (
             <div key={f.key} className={`bg-surface px-5 py-4 ${f.long ? "sm:col-span-2" : ""}`}>
               <dt className="text-xs text-ink-4">{f.label}</dt>
-              <dd className="mt-1 text-sm whitespace-pre-wrap text-ink">{onboarding[f.key] || <span className="text-ink-4">Belum diisi</span>}</dd>
+              <dd className="mt-1 text-sm whitespace-pre-wrap text-ink">{onboarding[f.key] || <span className="text-ink-4">Not filled in</span>}</dd>
             </div>
           ))}
         </dl>
       </section>
 
       <section>
-        <h2 className="mb-4 font-heading text-xl font-semibold">Dokumen dari klien</h2>
+        <h2 className="mb-4 font-heading text-xl font-semibold">Client documents</h2>
         {documents.length === 0 ? (
-          <p className="panel text-sm text-ink-3">Klien belum upload dokumen.</p>
+          <p className="panel text-sm text-ink-3">The client hasn't uploaded any documents yet.</p>
         ) : (
           <ul className="divide-y divide-line border border-line bg-surface/80">
             {documents.map((d) => (
@@ -380,36 +380,36 @@ export function DevMeetings({ slug, meetings }: { slug: string; meetings: Meetin
           run(() => saveMeeting(slug, v), () => setV({ title: "", meeting_date: today, transcript: "" }));
         }}
       >
-        <p className="label-mono">[ Meeting baru ]</p>
+        <p className="label-mono">[ New meeting ]</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
           <label className="sm:col-span-2">
-            <span className="text-sm font-medium text-ink-2">Judul</span>
-            <input className="input mt-1.5" placeholder="misal Kickoff dengan direksi" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} required />
+            <span className="text-sm font-medium text-ink-2">Title</span>
+            <input className="input mt-1.5" placeholder="e.g. Kickoff with the directors" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} required />
           </label>
           <label>
-            <span className="text-sm font-medium text-ink-2">Tanggal</span>
+            <span className="text-sm font-medium text-ink-2">Date</span>
             <input type="date" className="input mt-1.5 [color-scheme:dark]" value={v.meeting_date} onChange={(e) => setV({ ...v, meeting_date: e.target.value })} />
           </label>
         </div>
         <label className="mt-4 block">
-          <span className="text-sm font-medium text-ink-2">Transkrip atau notes</span>
+          <span className="text-sm font-medium text-ink-2">Transcript or notes</span>
           <textarea rows={10} className="input mt-1.5 resize-y font-mono text-xs leading-relaxed" value={v.transcript} onChange={(e) => setV({ ...v, transcript: e.target.value })} required />
         </label>
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <button className="btn-primary" disabled={pending}>
-            {pending ? "Menyimpan..." : "Simpan meeting"}
+            {pending ? "Saving..." : "Save meeting"}
           </button>
           {err && <span className="text-sm text-danger">{err}</span>}
         </div>
         <p className="mt-4 text-xs leading-relaxed text-ink-4">
-          Setelah disimpan, minta Claude: &quot;baca meeting terbaru di workspace ini lalu update PRD, pertanyaan, dan onboarding&quot;.
+          After saving, ask Claude: &quot;read the latest meeting in this workspace and update the PRD, questions, and onboarding&quot;.
         </p>
       </form>
 
       <section>
-        <h2 className="mb-4 font-heading text-xl font-semibold">Riwayat meeting</h2>
+        <h2 className="mb-4 font-heading text-xl font-semibold">Past meetings</h2>
         {meetings.length === 0 ? (
-          <p className="panel text-sm text-ink-3">Belum ada meeting tersimpan.</p>
+          <p className="panel text-sm text-ink-3">No meetings saved yet.</p>
         ) : (
           <ul className="divide-y divide-line border border-line bg-surface/80">
             {meetings.map((m) => (

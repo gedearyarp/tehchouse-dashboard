@@ -8,15 +8,15 @@ const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans" });
 
 export const metadata: Metadata = {
   title: "TehcHouse Dashboard",
-  description: "Client workspace TehcHouse",
+  description: "TehcHouse client workspace",
   robots: { index: false, follow: false, nocache: true },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="id" className={`${archivo.variable} ${dmSans.variable} ${GeistMono.variable} antialiased`}>
+    <html lang="en" className={`${archivo.variable} ${dmSans.variable} ${GeistMono.variable} antialiased`}>
       <body className="min-h-screen bg-bg text-ink">
-        {/* Latar sama seperti tehchouse.com: grain + sorotan biru di atas + hangat oranye di bawah */}
+        {/* Same background as tehchouse.com: grain, blue spotlight on top, orange warmth at the bottom */}
         <svg className="bg-layer pointer-events-none fixed inset-0 z-0 h-full w-full" style={{ opacity: 0.14, mixBlendMode: "screen" }} aria-hidden="true">
           <filter id="grain">
             <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="4" stitchTiles="stitch" />

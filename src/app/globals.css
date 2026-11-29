@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Mengikuti DESIGN.md tehchouse.com: selalu gelap, sudut tajam, oranye untuk aksi utama. */
+/* Follows tehchouse.com DESIGN.md: always dark, sharp corners, orange for the primary action. */
 @theme inline {
   --font-sans: var(--font-dm-sans), system-ui, sans-serif;
   --font-heading: var(--font-archivo), system-ui, sans-serif;
@@ -77,7 +77,7 @@ h3 {
   }
 }
 
-/* PDF: cetak terang supaya mudah dibaca dan hemat tinta. */
+/* PDF: print light so it is easy to read and saves ink. */
 @media print {
   @page {
     margin: 18mm 16mm;

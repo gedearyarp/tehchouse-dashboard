@@ -4,12 +4,13 @@ import { z } from "zod";
 import * as data from "./data";
 import { ONBOARDING_FIELDS, baseUrl } from "./constants";
 
-const INSTRUCTIONS = `TEHC HOUSE client dashboard. Satu workspace per klien.
-- Halaman klien: <base>/<slug> (Onboarding, PRD). Halaman tim: <base>/<slug>/dev.
-- Alur meeting: add_meeting (atau pakai meeting yang sudah ada), get_workspace untuk lihat isi sekarang, lalu update lewat upsert_requirement, upsert_question, update_onboarding. Isi source_meeting_id.
-- Semua requirement yang kamu tulis jadi Draft dan perlu di-approve klien. Item Confirmed tidak bisa kamu ubah; beri tahu tim.
-- Deskripsi requirement dibaca klien: bahasa bisnis, singkat, bahasa Indonesia. Detail teknis taruh di tech_notes.
-- Sebelum menambah requirement, cek get_workspace supaya tidak duplikat; ubah item yang ada dengan id-nya.`;
+const INSTRUCTIONS = `TehcHouse client dashboard. One workspace per client.
+- Client page: <base>/<slug> (Onboarding, PRD). Team page: <base>/<slug>/dev.
+- Meeting flow: add_meeting (or use an existing meeting), get_workspace to see the current state, then update via upsert_requirement, upsert_question, update_onboarding. Always set source_meeting_id.
+- Every requirement you write becomes "Needs review" and must be approved by the client. You cannot change confirmed items; tell the team instead.
+- The dashboard is in English. Write all titles, descriptions, and questions in English, even if the meeting was in another language.
+- Requirement descriptions are read by the client: plain business language, short. Put technical detail in tech_notes.
+- Before adding a requirement, check get_workspace to avoid duplicates; update existing items by id.`;
 
 function ok(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] };
@@ -19,7 +20,7 @@ async function safe(fn: () => Promise<unknown>) {
   try {
     return ok(await fn());
   } catch (e) {
-    const message = e instanceof data.UserError ? e.message : "Terjadi kesalahan di server";
+    const message = e instanceof data.UserError ? e.message : "Server error";
     if (!(e instanceof data.UserError)) console.error(e);
     return { content: [{ type: "text" as const, text: message }], isError: true };
   }
@@ -29,7 +30,7 @@ function links(slug: string) {
   return { client_url: `${baseUrl()}/${slug}`, dev_url: `${baseUrl()}/${slug}/dev` };
 }
 
-const slugArg = z.string().describe("Slug workspace, misal jiss-7f3k9q2m");
+const slugArg = z.string().describe("Workspace slug, e.g. jiss-7f3k9q2m");
 
 export function buildMcpServer(): McpServer {
   const server = new McpServer({ name: "tehchouse-dashboard", version: "1.0.0" }, { instructions: INSTRUCTIONS });
@@ -37,10 +38,10 @@ export function buildMcpServer(): McpServer {
   server.registerTool(
     "create_workspace",
     {
-      title: "Buat workspace klien",
-      description: "Bikin workspace baru untuk klien. Mengembalikan slug, link klien, dan link dev.",
+      title: "Create client workspace",
+      description: "Create a new client workspace. Returns the slug, client link, and dev link.",
       inputSchema: {
-        client_name: z.string().describe("Nama klien, misal PT JISS Indonesia Sejahtera"),
+        client_name: z.string().describe("Client name, e.g. PT JISS Indonesia Sejahtera"),
         logo_url: z.string().url().optional(),
       },
     },
@@ -53,7 +54,7 @@ export function buildMcpServer(): McpServer {
 
   server.registerTool(
     "list_workspaces",
-    { title: "List workspace", description: "Semua workspace aktif beserta link-nya.", inputSchema: {} },
+    { title: "List workspaces", description: "All active workspaces with their links.", inputSchema: {} },
     () =>
       safe(async () =>
         (await data.listWorkspaces()).map((w) => ({
@@ -68,15 +69,15 @@ export function buildMcpServer(): McpServer {
   server.registerTool(
     "get_workspace",
     {
-      title: "Baca workspace",
+      title: "Read workspace",
       description:
-        "Isi lengkap satu workspace: onboarding, requirement (dengan id, status, catatan teknis, komentar revisi terakhir), pertanyaan, dokumen, dan daftar meeting (tanpa transkrip).",
+        "Full contents of one workspace: onboarding, requirements (with id, status, tech notes, latest change request), questions, documents, and meetings (without transcripts).",
       inputSchema: { slug: slugArg },
     },
     ({ slug }) =>
       safe(async () => {
         const b = await data.getWorkspaceBundle(slug, { includeMeetings: true });
-        if (!b) throw new data.UserError(`Workspace "${slug}" tidak ditemukan`);
+        if (!b) throw new data.UserError(`Workspace "${slug}" not found`);
         const lastReview = new Map<string, (typeof b.reviews)[number]>();
         for (const r of b.reviews) if (!lastReview.has(r.requirement_id)) lastReview.set(r.requirement_id, r);
         return {
@@ -112,13 +113,13 @@ export function buildMcpServer(): McpServer {
   server.registerTool(
     "add_meeting",
     {
-      title: "Simpan meeting",
-      description: "Simpan transkrip atau notes meeting ke workspace. Pakai id yang dikembalikan sebagai source_meeting_id.",
+      title: "Save meeting",
+      description: "Save a meeting transcript or notes to the workspace. Use the returned id as source_meeting_id.",
       inputSchema: {
         slug: slugArg,
         title: z.string(),
         transcript: z.string(),
-        meeting_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("YYYY-MM-DD, default hari ini"),
+        meeting_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("YYYY-MM-DD, defaults to today"),
       },
     },
     ({ slug, ...input }) =>
@@ -131,8 +132,8 @@ export function buildMcpServer(): McpServer {
   server.registerTool(
     "get_meeting",
     {
-      title: "Baca transkrip meeting",
-      description: "Ambil transkrip lengkap satu meeting.",
+      title: "Read meeting transcript",
+      description: "Get the full transcript of one meeting.",
       inputSchema: { slug: slugArg, meeting_id: z.string().uuid() },
     },
     ({ slug, meeting_id }) => safe(() => data.getMeeting(slug, meeting_id)),
@@ -141,16 +142,16 @@ export function buildMcpServer(): McpServer {
   server.registerTool(
     "upsert_requirement",
     {
-      title: "Tambah atau ubah requirement",
+      title: "Add or update requirement",
       description:
-        "Tanpa id: tambah requirement baru (module dan title wajib). Dengan id: ubah field yang dikirim saja. Hasilnya berstatus Draft, kecuali yang diubah cuma tech_notes. Item Confirmed tidak bisa diubah.",
+        "Without id: add a new requirement (module and title required). With id: update only the fields you send. The result needs client review again, unless only tech_notes changed. Confirmed items cannot be changed.",
       inputSchema: {
         slug: slugArg,
         id: z.string().uuid().optional(),
-        module: z.string().optional().describe("Nama modul, misal 'SPK' atau 'Absensi'"),
+        module: z.string().optional().describe("Module name, e.g. 'Work Orders' or 'Attendance'"),
         title: z.string().optional(),
-        description: z.string().optional().describe("Dibaca klien, bahasa bisnis"),
-        tech_notes: z.string().optional().describe("Internal, tidak terlihat klien"),
+        description: z.string().optional().describe("Read by the client, plain business language"),
+        tech_notes: z.string().optional().describe("Internal, never shown to the client"),
         sort_order: z.number().int().optional(),
         source_meeting_id: z.string().uuid().optional(),
       },
@@ -165,9 +166,9 @@ export function buildMcpServer(): McpServer {
   server.registerTool(
     "upsert_question",
     {
-      title: "Tambah atau jawab pertanyaan",
+      title: "Add or answer question",
       description:
-        "Tanpa id: tambah pertanyaan untuk klien. Dengan id: ubah pertanyaan atau isi jawaban (misal klien sudah menjawab di meeting).",
+        "Without id: add a question for the client. With id: edit the question or record an answer (e.g. the client answered it in a meeting).",
       inputSchema: {
         slug: slugArg,
         id: z.string().uuid().optional(),
@@ -180,7 +181,7 @@ export function buildMcpServer(): McpServer {
       safe(async () => {
         const q = await data.upsertQuestion(slug, {
           ...input,
-          ...(answer !== undefined ? { answer, answered_by: "dari meeting (AI)" } : {}),
+          ...(answer !== undefined ? { answer, answered_by: "from meeting (AI)" } : {}),
         });
         return { id: q.id, question: q.question, answer: q.answer };
       }),
@@ -189,8 +190,8 @@ export function buildMcpServer(): McpServer {
   server.registerTool(
     "update_onboarding",
     {
-      title: "Isi info onboarding",
-      description: `Isi field info dasar klien. Key yang valid: ${ONBOARDING_FIELDS.map((f) => f.key).join(", ")}. String kosong menghapus field.`,
+      title: "Update onboarding details",
+      description: `Fill in the client's company details. Valid keys: ${ONBOARDING_FIELDS.map((f) => f.key).join(", ")}. An empty string clears the field.`,
       inputSchema: { slug: slugArg, fields: z.record(z.string(), z.string()) },
     },
     ({ slug, fields }) =>

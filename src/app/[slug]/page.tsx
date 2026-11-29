@@ -28,7 +28,7 @@ export default async function ClientPage({
   if (!bundle || bundle.workspace.archived) notFound();
   const { workspace, reviews, questions, documents } = bundle;
 
-  // Props ke client component ikut terkirim ke browser, jadi buang semua yang internal.
+  // Client component props are sent to the browser, so strip everything internal.
   const requirements = bundle.requirements.map((r) => ({
     ...r,
     tech_notes: "",
@@ -71,8 +71,8 @@ export default async function ClientPage({
               title="Product requirements"
               description={
                 toReview > 0
-                  ? `Ada ${toReview} item yang menunggu review kamu. Klik Setuju kalau sudah sesuai, atau Minta revisi kalau ada yang perlu diubah.`
-                  : "Semua yang akan kami bangun, dikelompokkan per modul."
+                  ? `${toReview} item(s) are waiting for your review. Approve the ones that look right, or request changes where something needs to change.`
+                  : "Everything we'll build, grouped by module."
               }
               actions={requirements.length > 0 ? <PrintButton /> : undefined}
             />
@@ -82,13 +82,13 @@ export default async function ClientPage({
           <>
             <PageHeader
               label="[ 01 Onboarding ]"
-              title="Kenalan dulu"
+              title="Getting to know you"
               description={
                 openQuestions > 0
-                  ? `Ada ${openQuestions} pertanyaan dari tim kami. Jawabanmu membantu kami menyusun PRD yang tepat.`
+                  ? `Our team has ${openQuestions} question(s) for you. Your answers help us get the requirements right.`
                   : filled < ONBOARDING_FIELDS.length
-                    ? "Lengkapi info perusahaan dan upload dokumen yang relevan."
-                    : "Info onboarding sudah lengkap. Kamu bisa lanjut review PRD."
+                    ? "Fill in your company details and upload any relevant documents."
+                    : "Onboarding is complete. You can move on to reviewing the PRD."
               }
             />
             <OnboardingTab slug={slug} onboarding={workspace.onboarding} questions={questions} documents={documents} />

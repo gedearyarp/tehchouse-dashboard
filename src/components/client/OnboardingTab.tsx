@@ -41,7 +41,7 @@ function SectionTitle({ title, meta, hint }: { title: string; meta?: string; hin
   );
 }
 
-// ---------- Pertanyaan ----------
+// ---------- Questions ----------
 
 function QuestionsSection({ slug, questions }: { slug: string; questions: Question[] }) {
   const sorted = useMemo(
@@ -52,12 +52,12 @@ function QuestionsSection({ slug, questions }: { slug: string; questions: Questi
   return (
     <section>
       <SectionTitle
-        title="Pertanyaan dari tim"
-        meta={questions.length ? `${questions.length - open}/${questions.length} dijawab` : undefined}
-        hint={open ? "Jawab singkat saja, tim kami akan follow up kalau perlu detail." : undefined}
+        title="Questions from our team"
+        meta={questions.length ? `${questions.length - open}/${questions.length} answered` : undefined}
+        hint={open ? "Short answers are fine. We'll follow up if we need more detail." : undefined}
       />
       {questions.length === 0 ? (
-        <p className="panel text-sm text-ink-3">Belum ada pertanyaan. Kami akan menambahkannya setelah meeting.</p>
+        <p className="panel text-sm text-ink-3">No questions yet. We'll add them after our meeting.</p>
       ) : (
         <ul className="divide-y divide-line border border-line bg-surface/80">
           {sorted.map((q) => (
@@ -104,7 +104,7 @@ function QuestionItem({ slug, q }: { slug: string; q: Question }) {
               <textarea
                 rows={2}
                 className="input resize-y"
-                placeholder="Tulis jawaban"
+                placeholder="Type your answer"
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
                 onKeyDown={(e) => {
@@ -113,11 +113,11 @@ function QuestionItem({ slug, q }: { slug: string; q: Question }) {
               />
               <div className="flex flex-wrap items-center gap-2">
                 <button className="btn-primary" disabled={pending || !answer.trim()} onClick={submit}>
-                  {pending ? "Menyimpan..." : "Kirim jawaban"}
+                  {pending ? "Sending..." : "Send answer"}
                 </button>
                 {q.answer && (
                   <button className="btn-ghost" onClick={() => setEditing(false)}>
-                    Batal
+                    Cancel
                   </button>
                 )}
                 {err && <span className="text-sm text-danger">{err}</span>}
@@ -131,7 +131,7 @@ function QuestionItem({ slug, q }: { slug: string; q: Question }) {
                 {q.answered_at ? `, ${formatDate(q.answered_at)}` : ""}
                 <span className="mx-2">/</span>
                 <button className="text-ink-3 underline-offset-2 hover:text-ink hover:underline" onClick={() => setEditing(true)}>
-                  Ubah jawaban
+                  Edit answer
                 </button>
               </p>
             </div>
@@ -142,7 +142,7 @@ function QuestionItem({ slug, q }: { slug: string; q: Question }) {
   );
 }
 
-// ---------- Info dasar ----------
+// ---------- Company details ----------
 
 function InfoForm({ slug, onboarding }: { slug: string; onboarding: Record<string, string> }) {
   const [values, setValues] = useState<Record<string, string>>(onboarding);
@@ -166,7 +166,7 @@ function InfoForm({ slug, onboarding }: { slug: string; onboarding: Record<strin
 
   return (
     <section>
-      <SectionTitle title="Info dasar" meta={`${filled}/${ONBOARDING_FIELDS.length} terisi`} />
+      <SectionTitle title="Company details" meta={`${filled}/${ONBOARDING_FIELDS.length} filled in`} />
       <form onSubmit={submit} className="panel">
         <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
           {ONBOARDING_FIELDS.map((f) => (
@@ -193,10 +193,10 @@ function InfoForm({ slug, onboarding }: { slug: string; onboarding: Record<strin
         </div>
         <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-line pt-5">
           <button className="btn-primary" disabled={pending || !dirty}>
-            {pending ? "Menyimpan..." : "Simpan info"}
+            {pending ? "Saving..." : "Save details"}
           </button>
           <span className="text-sm text-ink-3" aria-live="polite">
-            {err ? <span className="text-danger">{err}</span> : dirty ? "Ada perubahan yang belum disimpan" : "Semua perubahan tersimpan"}
+            {err ? <span className="text-danger">{err}</span> : dirty ? "You have unsaved changes" : "All changes saved"}
           </span>
         </div>
       </form>
@@ -204,7 +204,7 @@ function InfoForm({ slug, onboarding }: { slug: string; onboarding: Record<strin
   );
 }
 
-// ---------- Dokumen ----------
+// ---------- Documents ----------
 
 function DocumentsSection({ slug, documents }: { slug: string; documents: DocumentRow[] }) {
   const { ensureReviewer } = useReviewer();
@@ -221,14 +221,14 @@ function DocumentsSection({ slug, documents }: { slug: string; documents: Docume
       for (const file of Array.from(files)) {
         setBusy(file.name);
         const up = await getUploadUrl(slug, file.name);
-        if (!up.ok || !up.data) throw new Error(up.ok ? "Upload gagal" : up.error);
+        if (!up.ok || !up.data) throw new Error(up.ok ? "Upload failed" : up.error);
         const { error } = await browserSupabase().storage.from("dash-documents").uploadToSignedUrl(up.data.path, up.data.token, file);
-        if (error) throw new Error(`Upload ${file.name} gagal: ${error.message}`);
+        if (error) throw new Error(`Couldn't upload ${file.name}: ${error.message}`);
         const reg = await registerDocument(slug, file.name, up.data.path, r.name);
         if (!reg.ok) throw new Error(reg.error);
       }
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Upload gagal, coba lagi");
+      setErr(e instanceof Error ? e.message : "Upload failed. Please try again.");
     } finally {
       setBusy(null);
     }
@@ -237,9 +237,9 @@ function DocumentsSection({ slug, documents }: { slug: string; documents: Docume
   return (
     <section>
       <SectionTitle
-        title="Dokumen"
+        title="Documents"
         meta={documents.length ? `${documents.length} file` : undefined}
-        hint="SOP, format laporan, contoh dokumen, atau file Excel yang dipakai sekarang."
+        hint="SOPs, report templates, sample documents, or the spreadsheets you use today."
       />
       <label
         className={`flex cursor-pointer flex-col items-center justify-center gap-2 border border-dashed px-6 py-10 text-center transition-colors duration-150 ${
@@ -257,8 +257,8 @@ function DocumentsSection({ slug, documents }: { slug: string; documents: Docume
         }}
       >
         <Upload size={20} className="text-ink-3" />
-        <span className="text-sm text-ink">{busy ? `Mengupload ${busy}...` : "Tarik file ke sini atau klik untuk memilih"}</span>
-        <span className="text-xs text-ink-4">Bisa beberapa file sekaligus</span>
+        <span className="text-sm text-ink">{busy ? `Uploading ${busy}...` : "Drop files here or click to browse"}</span>
+        <span className="text-xs text-ink-4">You can upload several files at once</span>
         <input type="file" multiple className="sr-only" disabled={!!busy} onChange={(e) => onFiles(e.target.files)} />
       </label>
       {err && <p className="mt-2 text-sm text-danger">{err}</p>}

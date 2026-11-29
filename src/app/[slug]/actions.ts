@@ -14,7 +14,7 @@ async function run<T>(slug: string, fn: () => Promise<T>): Promise<ActionResult<
   } catch (e) {
     if (e instanceof data.UserError) return { ok: false, error: e.message };
     console.error(e);
-    return { ok: false, error: "Terjadi kesalahan, coba lagi" };
+    return { ok: false, error: "Something went wrong. Please try again." };
   }
 }
 
@@ -30,7 +30,7 @@ export async function saveOnboarding(slug: string, fields: Record<string, string
 
 export async function answerQuestion(slug: string, id: string, answer: string, reviewer: Reviewer) {
   return run(slug, async () => {
-    if (!reviewer.name?.trim()) throw new data.UserError("Isi nama dulu sebelum menjawab");
+    if (!reviewer.name?.trim()) throw new data.UserError("Enter your name before answering");
     await data.upsertQuestion(slug, { id, answer, answered_by: reviewer.name });
   });
 }

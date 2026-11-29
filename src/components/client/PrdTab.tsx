@@ -31,9 +31,9 @@ export function PrdTab({
   if (requirements.length === 0) {
     return (
       <div className="panel">
-        <p className="font-heading text-lg font-semibold">Requirement sedang disusun</p>
+        <p className="font-heading text-lg font-semibold">We're drafting your requirements</p>
         <p className="mt-2 text-sm leading-relaxed text-ink-2">
-          Tim kami sedang menyusun requirement dari hasil meeting. Sambil menunggu, kamu bisa melengkapi tab Onboarding.
+          Our team is turning our meeting notes into requirements. In the meantime, you can fill in the Onboarding tab.
         </p>
       </div>
     );
@@ -45,19 +45,19 @@ export function PrdTab({
         <p style={{ fontSize: 11, letterSpacing: "0.1em" }}>TEHCHOUSE / PRODUCT REQUIREMENTS</p>
         <h1 style={{ fontSize: 26, fontWeight: 700, marginTop: 6 }}>{clientName}</h1>
         <p style={{ fontSize: 12, marginTop: 4 }}>
-          Dicetak {formatDate(new Date().toISOString())}
-          {signoff ? ` / Sign-off oleh ${signoff.name}${signoff.title ? ` (${signoff.title})` : ""}, ${formatDate(signoff.at)}` : ""}
+          Printed {formatDate(new Date().toISOString())}
+          {signoff ? ` / Signed off by ${signoff.name}${signoff.title ? ` (${signoff.title})` : ""}, ${formatDate(signoff.at)}` : ""}
         </p>
       </div>
 
       <div className="no-print mb-10 grid grid-cols-3 border border-line bg-surface/80">
-        <Stat label="Perlu review" value={count("draft")} tone={count("draft") ? "text-ink" : "text-ink-4"} />
-        <Stat label="Revisi" value={count("revisi")} tone={count("revisi") ? "text-orange" : "text-ink-4"} border />
+        <Stat label="Needs review" value={count("draft")} tone={count("draft") ? "text-ink" : "text-ink-4"} />
+        <Stat label="Changes requested" value={count("revisi")} tone={count("revisi") ? "text-orange" : "text-ink-4"} border />
         <Stat label="Confirmed" value={count("confirmed")} tone={count("confirmed") ? "text-blue" : "text-ink-4"} border />
       </div>
 
       {groups.length > 1 && (
-        <nav className="no-print mb-10 flex flex-wrap gap-2" aria-label="Lompat ke modul">
+        <nav className="no-print mb-10 flex flex-wrap gap-2" aria-label="Jump to module">
           {groups.map(([module, items]) => (
             <a
               key={module}
@@ -141,7 +141,7 @@ function RequirementRow({
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <h3 className="min-w-0 flex-1 text-[16px] leading-snug font-semibold text-ink">{req.title}</h3>
         <div className="flex shrink-0 items-center gap-1.5">
-          {changed && <span className="tag border-line-strong text-ink-2">Diubah</span>}
+          {changed && <span className="tag border-line-strong text-ink-2">Updated</span>}
           <span className={`tag ${STATUS_CLASS[req.status]}`}>{STATUS_LABEL[req.status]}</span>
         </div>
       </div>
@@ -151,7 +151,7 @@ function RequirementRow({
         <div className={`mt-4 text-xs ${review.action === "revisi" ? "border-l-2 border-orange pl-3" : ""}`}>
           {review.action === "revisi" && review.comment && <p className="mb-1 text-sm whitespace-pre-wrap text-ink">{review.comment}</p>}
           <p className="text-ink-4">
-            {review.action === "setuju" ? "Disetujui" : "Minta revisi"} oleh {review.reviewer_name}
+            {review.action === "setuju" ? "Approved" : "Changes requested"} by {review.reviewer_name}
             {review.reviewer_title ? ` (${review.reviewer_title})` : ""}, {formatDate(review.created_at)}
           </p>
         </div>
@@ -164,16 +164,16 @@ function RequirementRow({
               rows={3}
               autoFocus
               className="input resize-y"
-              placeholder="Apa yang perlu diubah? Tulis sejelas mungkin."
+              placeholder="What should change? Be as specific as you can."
               value={comment}
               onChange={(e) => setComment(e.target.value)}
             />
             <div className="flex flex-wrap gap-2">
               <button className="btn-primary" disabled={pending || !comment.trim()} onClick={() => act("revisi")}>
-                {pending ? "Mengirim..." : "Kirim revisi"}
+                {pending ? "Sending..." : "Send request"}
               </button>
               <button className="btn-ghost" onClick={() => setRevising(false)}>
-                Batal
+                Cancel
               </button>
             </div>
           </div>
@@ -181,16 +181,16 @@ function RequirementRow({
           req.status === "draft" && (
             <div className="mt-4 flex flex-wrap gap-2">
               <button className="btn-primary" disabled={pending} onClick={() => act("setuju")}>
-                <Check size={15} /> {pending ? "Menyimpan..." : "Setuju"}
+                <Check size={15} /> {pending ? "Saving..." : "Approve"}
               </button>
               <button className="btn-secondary" disabled={pending} onClick={() => setRevising(true)}>
-                <PenLine size={15} /> Minta revisi
+                <PenLine size={15} /> Request changes
               </button>
             </div>
           )
         )}
         {req.status === "revisi" && !revising && (
-          <p className="mt-3 text-xs text-ink-3">Tim kami sedang memperbarui item ini. Kamu akan diminta review lagi.</p>
+          <p className="mt-3 text-xs text-ink-3">Our team is updating this item. We'll ask you to review it again.</p>
         )}
         {err && <p className="mt-2 text-sm text-danger">{err}</p>}
       </div>
@@ -236,40 +236,40 @@ function SignoffPanel({
       <p className="label-mono">[ Sign-off ]</p>
       {done ? (
         <>
-          <h2 className="mt-3 font-heading text-2xl font-bold">PRD sudah di-sign-off</h2>
+          <h2 className="mt-3 font-heading text-2xl font-bold">PRD signed off</h2>
           <p className="mt-2 text-sm leading-relaxed text-ink-2">
-            Oleh {signoff.name}
-            {signoff.title ? ` (${signoff.title})` : ""} pada {formatDate(signoff.at)}. Versi ini jadi acuan scope pengerjaan.
+            By {signoff.name}
+            {signoff.title ? ` (${signoff.title})` : ""} on {formatDate(signoff.at)}. This version is the agreed project scope.
           </p>
         </>
       ) : (
         <div className="no-print">
-          <h2 className="mt-3 font-heading text-2xl font-bold">{needsResign ? "Perlu sign-off ulang" : "Setujui seluruh PRD"}</h2>
+          <h2 className="mt-3 font-heading text-2xl font-bold">{needsResign ? "Sign-off needed again" : "Approve the full PRD"}</h2>
           <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-ink-2">
             {needsResign
-              ? `${changedAfterSignoff} item berubah setelah sign-off terakhir. Review item yang ditandai "Diubah", lalu sign-off ulang.`
+              ? `${changedAfterSignoff} item(s) changed after the last sign-off. Review the items marked "Updated", then sign off again.`
               : ready
-                ? "Semua item sudah Confirmed. Sign-off mengunci versi ini sebagai acuan scope pengerjaan."
-                : `Sign-off bisa dilakukan setelah semua item Confirmed. Sekarang ${confirmed} dari ${total}.`}
+                ? "Every item is confirmed. Signing off locks this version as the agreed project scope."
+                : `You can sign off once every item is confirmed. ${confirmed} of ${total} so far.`}
           </p>
           <div className="mt-5 h-[3px] w-full bg-line" aria-hidden="true">
             <div className="h-full bg-blue transition-[width] duration-300" style={{ width: `${(confirmed / total) * 100}%` }} />
           </div>
           {confirming ? (
             <div className="mt-6 border border-line-strong p-4">
-              <p className="text-sm text-ink">Yakin sign-off? Perubahan setelah ini perlu persetujuan ulang.</p>
+              <p className="text-sm text-ink">Sign off now? Any change after this will need your approval again.</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button className="btn-primary" disabled={pending} onClick={submit}>
-                  {pending ? "Menyimpan..." : "Ya, sign-off sekarang"}
+                  {pending ? "Saving..." : "Yes, sign off"}
                 </button>
                 <button className="btn-ghost" onClick={() => setConfirming(false)}>
-                  Batal
+                  Cancel
                 </button>
               </div>
             </div>
           ) : (
             <button className="btn-primary mt-6" disabled={!ready} onClick={() => setConfirming(true)}>
-              {needsResign ? "Sign-off ulang" : "Sign-off PRD"}
+              {needsResign ? "Sign off again" : "Sign off PRD"}
             </button>
           )}
           {err && <p className="mt-3 text-sm text-danger">{err}</p>}

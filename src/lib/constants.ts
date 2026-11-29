@@ -1,22 +1,22 @@
 import type { RequirementStatus } from "./types";
 
 export const ONBOARDING_FIELDS: { key: string; label: string; placeholder?: string; long?: boolean }[] = [
-  { key: "company_name", label: "Nama perusahaan" },
-  { key: "industry", label: "Bidang usaha" },
-  { key: "pic_name", label: "Nama PIC" },
-  { key: "pic_title", label: "Jabatan PIC" },
-  { key: "pic_phone", label: "No. WhatsApp PIC", placeholder: "08xx" },
-  { key: "pic_email", label: "Email PIC" },
-  { key: "users_count", label: "Perkiraan jumlah user", placeholder: "misal 50" },
-  { key: "locations", label: "Area atau cabang", placeholder: "misal Jakarta, Bandung, Surabaya" },
-  { key: "current_tools", label: "Tools yang dipakai sekarang", placeholder: "misal Excel, grup WhatsApp", long: true },
-  { key: "notes", label: "Catatan lain", long: true },
+  { key: "company_name", label: "Company name" },
+  { key: "industry", label: "Industry" },
+  { key: "pic_name", label: "Contact person" },
+  { key: "pic_title", label: "Contact's role" },
+  { key: "pic_phone", label: "Contact's WhatsApp", placeholder: "+62 8xx" },
+  { key: "pic_email", label: "Contact's email" },
+  { key: "users_count", label: "Expected number of users", placeholder: "e.g. 50" },
+  { key: "locations", label: "Areas or branches", placeholder: "e.g. Jakarta, Bandung, Surabaya" },
+  { key: "current_tools", label: "Tools you use today", placeholder: "e.g. Excel, WhatsApp groups", long: true },
+  { key: "notes", label: "Anything else we should know", long: true },
 ];
 
 export const STATUS_LABEL: Record<RequirementStatus, string> = {
-  draft: "Perlu review",
+  draft: "Needs review",
   confirmed: "Confirmed",
-  revisi: "Revisi",
+  revisi: "Changes requested",
 };
 
 export const STATUS_CLASS: Record<RequirementStatus, string> = {

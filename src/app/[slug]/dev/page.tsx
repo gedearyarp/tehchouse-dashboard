@@ -47,12 +47,12 @@ export default async function DevPage({
     <Shell clientName={workspace.client_name} mode="dev" items={items} active={tab} footer={footer}>
       {tab === "onboarding" ? (
         <>
-          <PageHeader label="[ Onboarding ]" title="Info dari klien" description="Pertanyaan, info dasar, dan dokumen yang sudah diisi klien." />
+          <PageHeader label="[ Onboarding ]" title="Client input" description="Questions, company details, and documents from the client." />
           <DevOnboarding slug={slug} onboarding={workspace.onboarding} questions={questions} documents={documents} />
         </>
       ) : tab === "meetings" ? (
         <>
-          <PageHeader label="[ Meetings ]" title="Transkrip meeting" description="Sumber untuk Claude menyusun PRD, pertanyaan, dan info onboarding." />
+          <PageHeader label="[ Meetings ]" title="Meeting transcripts" description="Source material Claude uses to draft the PRD, questions, and onboarding details." />
           <DevMeetings slug={slug} meetings={meetings} />
         </>
       ) : (
@@ -62,8 +62,8 @@ export default async function DevPage({
             title="Requirements"
             description={
               requirements.length
-                ? `${draft} menunggu review klien, ${revisi} perlu direvisi, ${confirmed} confirmed${workspace.signoff ? `. Sign-off oleh ${workspace.signoff.name}.` : "."}`
-                : "Belum ada requirement."
+                ? `${draft} waiting for client review, ${revisi} with change requests, ${confirmed} confirmed${workspace.signoff ? `. Signed off by ${workspace.signoff.name}.` : "."}`
+                : "No requirements yet."
             }
           />
           <DevPrd slug={slug} requirements={requirements} reviews={reviews} meetings={meetings} />

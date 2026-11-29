@@ -1,7 +1,7 @@
 import type { Requirement } from "@/lib/types";
 
 export function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
 export function groupByModule<T extends Pick<Requirement, "module">>(reqs: T[]): [string, T[]][] {
@@ -15,5 +15,5 @@ export function groupByModule<T extends Pick<Requirement, "module">>(reqs: T[]):
 }
 
 export function moduleAnchor(module: string) {
-  return `modul-${module.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  return `module-${module.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 }
