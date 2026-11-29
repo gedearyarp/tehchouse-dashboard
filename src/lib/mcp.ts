@@ -2,7 +2,7 @@ import "server-only";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import * as data from "./data";
-import { ONBOARDING_FIELDS, baseUrl } from "./constants";
+import { DETAIL_FIELDS, baseUrl } from "./constants";
 
 const INSTRUCTIONS = `TehcHouse client dashboard. One workspace per client.
 - Client page: <base>/<slug> (Onboarding, PRD). Team page: <base>/<slug>/dev.
@@ -10,7 +10,10 @@ const INSTRUCTIONS = `TehcHouse client dashboard. One workspace per client.
 - Every requirement you write becomes "Needs review" and must be approved by the client. You cannot change confirmed items; tell the team instead.
 - The dashboard is in English. Write all titles, descriptions, and questions in English, even if the meeting was in another language.
 - Requirement descriptions are read by the client: plain business language, short. Put technical detail in tech_notes.
-- Before adding a requirement, check get_workspace to avoid duplicates; update existing items by id.`;
+- Before adding a requirement, check get_workspace to avoid duplicates; update existing items by id.
+- Client details (update_onboarding): fields marked public are shown to the client; keep internal notes in the private fields.
+- Kanban (upsert_task): break requirements into concrete build tasks linked by requirement_id. Statuses: todo, in_progress, done.
+- Weekly reports (draft_weekly_report): write drafts only; the team reviews and publishes them. Use short bullet lines starting with "- ". Base "done" and "in_progress" on the board.`;
 
 function ok(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] };
@@ -84,9 +87,10 @@ export function buildMcpServer(): McpServer {
           slug,
           client_name: b.workspace.client_name,
           ...links(slug),
-          onboarding_fields: ONBOARDING_FIELDS.map((f) => ({
+          client_details: DETAIL_FIELDS.map((f) => ({
             key: f.key,
             label: f.label,
+            shown_to_client: f.public,
             value: b.workspace.onboarding[f.key] ?? null,
           })),
           signoff: b.workspace.signoff ? { name: b.workspace.signoff.name, at: b.workspace.signoff.at } : null,
@@ -106,6 +110,21 @@ export function buildMcpServer(): McpServer {
           questions: b.questions.map((q) => ({ id: q.id, question: q.question, answer: q.answer, answered_by: q.answered_by })),
           documents: b.documents.map((d) => ({ name: d.name, uploaded_by: d.uploaded_by })),
           meetings: b.meetings.map((m) => ({ id: m.id, title: m.title, date: m.meeting_date })),
+          tasks: b.tasks.map((t) => ({
+            id: t.id,
+            title: t.title,
+            status: t.status,
+            assignee: t.assignee,
+            due_date: t.due_date,
+            requirement_id: t.requirement_id,
+            completed_at: t.completed_at,
+          })),
+          weekly_reports: b.weeklyReports.slice(0, 4).map((r) => ({
+            id: r.id,
+            week_start: r.week_start,
+            status: r.status,
+            summary: r.summary,
+          })),
         };
       }),
   );
@@ -191,13 +210,60 @@ export function buildMcpServer(): McpServer {
     "update_onboarding",
     {
       title: "Update onboarding details",
-      description: `Fill in the client's company details. Valid keys: ${ONBOARDING_FIELDS.map((f) => f.key).join(", ")}. An empty string clears the field.`,
+      description: `Fill in client details. Public keys (shown to the client): ${DETAIL_FIELDS.filter((f) => f.public).map((f) => f.key).join(", ")}. Team-only keys: ${DETAIL_FIELDS.filter((f) => !f.public).map((f) => f.key).join(", ")}. An empty string clears the field.`,
       inputSchema: { slug: slugArg, fields: z.record(z.string(), z.string()) },
     },
     ({ slug, fields }) =>
       safe(async () => {
         const ws = await data.updateOnboarding(slug, fields);
         return ws.onboarding;
+      }),
+  );
+
+  server.registerTool(
+    "upsert_task",
+    {
+      title: "Add or update Kanban task",
+      description:
+        "Without id: add a task (title required, defaults to todo). With id: update only the fields you send, including moving it between columns via status.",
+      inputSchema: {
+        slug: slugArg,
+        id: z.string().uuid().optional(),
+        title: z.string().optional(),
+        description: z.string().optional(),
+        status: z.enum(["todo", "in_progress", "done"]).optional(),
+        assignee: z.string().optional(),
+        due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("YYYY-MM-DD"),
+        requirement_id: z.string().uuid().optional(),
+      },
+    },
+    ({ slug, ...input }) =>
+      safe(async () => {
+        const t = await data.upsertTask(slug, input, "ai");
+        return { id: t.id, title: t.title, status: t.status };
+      }),
+  );
+
+  server.registerTool(
+    "draft_weekly_report",
+    {
+      title: "Draft weekly report",
+      description:
+        "Create or update the draft report for a week (Monday-based). Only fields you send are changed. Published reports can't be edited by AI. The team publishes it to the client.",
+      inputSchema: {
+        slug: slugArg,
+        week_start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Any date in the week, defaults to this week"),
+        summary: z.string().optional(),
+        done: z.string().optional(),
+        in_progress: z.string().optional(),
+        needs_from_client: z.string().optional().describe("Highlighted to the client. Leave empty if nothing is needed."),
+        next_week: z.string().optional(),
+      },
+    },
+    ({ slug, ...input }) =>
+      safe(async () => {
+        const r = await data.saveWeeklyReport(slug, input, "ai");
+        return { id: r.id, week_start: r.week_start, status: r.status, dev_url: `${links(slug).dev_url}?tab=reports` };
       }),
   );
 

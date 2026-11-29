@@ -1,17 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ChevronDown, FileText, Pencil, Plus, Trash2 } from "lucide-react";
-import { ONBOARDING_FIELDS, STATUS_CLASS, STATUS_LABEL } from "@/lib/constants";
-import type { DocumentRow, Meeting, Question, Requirement, Review } from "@/lib/types";
-import {
-  removeQuestion,
-  removeRequirement,
-  saveMeeting,
-  saveQuestion,
-  saveRequirement,
-  type ActionResult,
-} from "@/app/[slug]/actions";
+import { ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
+import { STATUS_CLASS, STATUS_LABEL } from "@/lib/constants";
+import type { Meeting, Requirement, Review } from "@/lib/types";
+import { removeRequirement, saveMeeting, saveRequirement, type ActionResult } from "@/app/[slug]/actions";
 import { formatDate, groupByModule, moduleAnchor } from "@/components/client/format";
 
 function useAction() {
@@ -266,100 +259,6 @@ function RequirementForm({
         {err && <span className="text-sm text-danger">{err}</span>}
       </div>
     </form>
-  );
-}
-
-// ---------- Onboarding ----------
-
-export function DevOnboarding({
-  slug,
-  onboarding,
-  questions,
-  documents,
-}: {
-  slug: string;
-  onboarding: Record<string, string>;
-  questions: Question[];
-  documents: DocumentRow[];
-}) {
-  const [q, setQ] = useState("");
-  const { pending, err, run } = useAction();
-  const open = questions.filter((x) => !x.answer).length;
-  return (
-    <div className="space-y-12">
-      <section>
-        <div className="mb-4 flex items-baseline justify-between">
-          <h2 className="font-heading text-xl font-semibold">Questions for the client</h2>
-          <span className="font-mono text-xs text-ink-4">{open} unanswered</span>
-        </div>
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            run(() => saveQuestion(slug, { question: q }), () => setQ(""));
-          }}
-        >
-          <input className="input" placeholder="Write a new question for the client" value={q} onChange={(e) => setQ(e.target.value)} />
-          <button className="btn-primary shrink-0" disabled={pending || !q.trim()}>
-            <Plus size={15} /> Add
-          </button>
-        </form>
-        {err && <p className="mt-2 text-sm text-danger">{err}</p>}
-        {questions.length > 0 && (
-          <ul className="mt-4 divide-y divide-line border border-line bg-surface/80">
-            {questions.map((item) => (
-              <li key={item.id} className="flex items-start justify-between gap-3 p-5">
-                <div className="min-w-0">
-                  <p className="text-[15px] font-medium">{item.question}</p>
-                  {item.answer ? (
-                    <p className="mt-1.5 text-sm whitespace-pre-wrap text-ink-2">
-                      {item.answer} <span className="text-xs text-ink-4">/ {item.answered_by}</span>
-                    </p>
-                  ) : (
-                    <p className="mt-1.5 text-xs text-orange">Unanswered</p>
-                  )}
-                </div>
-                <DeleteButton disabled={pending} onConfirm={() => run(() => removeQuestion(slug, item.id))} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section>
-        <h2 className="mb-4 font-heading text-xl font-semibold">Company details</h2>
-        <dl className="grid gap-px border border-line bg-line sm:grid-cols-2">
-          {ONBOARDING_FIELDS.map((f) => (
-            <div key={f.key} className={`bg-surface px-5 py-4 ${f.long ? "sm:col-span-2" : ""}`}>
-              <dt className="text-xs text-ink-4">{f.label}</dt>
-              <dd className="mt-1 text-sm whitespace-pre-wrap text-ink">{onboarding[f.key] || <span className="text-ink-4">Not filled in</span>}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <section>
-        <h2 className="mb-4 font-heading text-xl font-semibold">Client documents</h2>
-        {documents.length === 0 ? (
-          <p className="panel text-sm text-ink-3">The client hasn&apos;t uploaded any documents yet.</p>
-        ) : (
-          <ul className="divide-y divide-line border border-line bg-surface/80">
-            {documents.map((d) => (
-              <li key={d.id}>
-                <a className="flex items-center gap-3 px-5 py-3.5 text-sm hover:bg-surface-2" href={`/api/documents/${d.id}?slug=${encodeURIComponent(slug)}`}>
-                  <FileText size={16} className="shrink-0 text-ink-4" />
-                  <span className="min-w-0 flex-1 truncate">{d.name}</span>
-                  <span className="shrink-0 text-xs text-ink-4">
-                    {d.uploaded_by ? `${d.uploaded_by}, ` : ""}
-                    {formatDate(d.created_at)}
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
   );
 }
 

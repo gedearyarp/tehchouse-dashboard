@@ -21,6 +21,10 @@
   --color-danger: #f87171;
 }
 
+:root {
+  color-scheme: dark;
+}
+
 body {
   background: var(--color-bg);
   color: var(--color-ink);

@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
 import { getWorkspaceBundle } from "@/lib/data";
-import { ONBOARDING_FIELDS } from "@/lib/constants";
+import { publicDetails } from "@/lib/constants";
 import { ReviewerBadge, ReviewerProvider } from "@/components/ReviewerProvider";
 import { Shell, PageHeader, type NavItem } from "@/components/Shell";
-import { OnboardingTab } from "@/components/client/OnboardingTab";
+import { OverviewTab } from "@/components/client/OverviewTab";
 import { PrdTab } from "@/components/client/PrdTab";
+import { UpdatesTab } from "@/components/client/UpdatesTab";
 import { PrintButton } from "@/components/client/PrintButton";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const bundle = await getWorkspaceBundle(slug);
   return { title: bundle ? `${bundle.workspace.client_name} / TehcHouse` : "TehcHouse" };
 }
+
+const TABS = ["overview", "prd", "updates"] as const;
+type Tab = (typeof TABS)[number];
 
 export default async function ClientPage({
   params,
@@ -26,9 +30,10 @@ export default async function ClientPage({
   const { tab: tabParam } = await searchParams;
   const bundle = await getWorkspaceBundle(slug);
   if (!bundle || bundle.workspace.archived) notFound();
-  const { workspace, reviews, questions, documents } = bundle;
+  const { workspace, reviews } = bundle;
 
-  // Client component props are sent to the browser, so strip everything internal.
+  // Everything passed below is sent to the browser, so only public data goes in.
+  const details = publicDetails(workspace.onboarding);
   const requirements = bundle.requirements.map((r) => ({
     ...r,
     tech_notes: "",
@@ -36,28 +41,29 @@ export default async function ClientPage({
     updated_by: "",
   }));
   const signoff = workspace.signoff ? { ...workspace.signoff, snapshot: [] } : null;
+  const reports = bundle.weeklyReports
+    .filter((r) => r.status === "published")
+    .map((r) => ({ ...r, updated_by: "" }));
 
-  const openQuestions = questions.filter((q) => !q.answer).length;
-  const filled = ONBOARDING_FIELDS.filter((f) => workspace.onboarding[f.key]?.trim()).length;
   const toReview = requirements.filter((r) => r.status === "draft").length;
   const confirmed = requirements.filter((r) => r.status === "confirmed").length;
-
-  const tab = tabParam === "prd" || tabParam === "onboarding" ? tabParam : toReview > 0 && openQuestions === 0 ? "prd" : "onboarding";
+  const tab: Tab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : "overview";
 
   const items: NavItem[] = [
-    {
-      key: "onboarding",
-      label: "Onboarding",
-      href: `/${slug}?tab=onboarding`,
-      meta: questions.length ? `${questions.length - openQuestions}/${questions.length}` : undefined,
-      attention: openQuestions > 0,
-    },
+    { key: "overview", label: "Overview", href: `/${slug}` },
     {
       key: "prd",
-      label: "PRD",
+      label: "Requirements",
       href: `/${slug}?tab=prd`,
       meta: requirements.length ? `${confirmed}/${requirements.length}` : undefined,
       attention: toReview > 0,
+    },
+    {
+      key: "updates",
+      label: "Weekly updates",
+      href: `/${slug}?tab=updates`,
+      meta: reports.length ? String(reports.length) : undefined,
+      attention: !!reports[0]?.needs_from_client.trim(),
     },
   ];
 
@@ -67,7 +73,7 @@ export default async function ClientPage({
         {tab === "prd" ? (
           <>
             <PageHeader
-              label="[ 02 PRD ]"
+              label="[ Requirements ]"
               title="Product requirements"
               description={
                 toReview > 0
@@ -78,20 +84,20 @@ export default async function ClientPage({
             />
             <PrdTab slug={slug} clientName={workspace.client_name} requirements={requirements} reviews={reviews} signoff={signoff} />
           </>
-        ) : (
+        ) : tab === "updates" ? (
           <>
             <PageHeader
-              label="[ 01 Onboarding ]"
-              title="Getting to know you"
-              description={
-                openQuestions > 0
-                  ? `Our team has ${openQuestions} question(s) for you. Your answers help us get the requirements right.`
-                  : filled < ONBOARDING_FIELDS.length
-                    ? "Fill in your company details and upload any relevant documents."
-                    : "Onboarding is complete. You can move on to reviewing the PRD."
-              }
+              label="[ Weekly updates ]"
+              title="Progress, week by week"
+              description="What we finished, what we're working on, and anything we need from you."
+              actions={reports.length > 0 ? <PrintButton /> : undefined}
             />
-            <OnboardingTab slug={slug} onboarding={workspace.onboarding} questions={questions} documents={documents} />
+            <UpdatesTab reports={reports} />
+          </>
+        ) : (
+          <>
+            <PageHeader label="[ Overview ]" title={workspace.client_name} />
+            <OverviewTab slug={slug} details={details} requirements={requirements} signoff={signoff} latestReport={reports[0] ?? null} />
           </>
         )}
       </Shell>

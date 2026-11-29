@@ -3,11 +3,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ClipboardList, FileCheck2, Menu, MessagesSquare, X, ExternalLink } from "lucide-react";
+import { ClipboardList, FileCheck2, LayoutGrid, Menu, MessagesSquare, Newspaper, SquareKanban, X, ExternalLink } from "lucide-react";
 
 const ICONS = {
+  overview: LayoutGrid,
   onboarding: ClipboardList,
   prd: FileCheck2,
+  updates: Newspaper,
+  kanban: SquareKanban,
+  reports: Newspaper,
   meetings: MessagesSquare,
 } as const;
 
@@ -27,8 +31,10 @@ export function Shell({
   items,
   active,
   footer,
+  wide,
   children,
 }: {
+  wide?: boolean;
   clientName: string;
   mode: "client" | "dev";
   items: NavItem[];
@@ -125,7 +131,7 @@ export function Shell({
       )}
 
       <main className="min-w-0 px-5 pt-8 pb-24 sm:px-8 md:px-12 md:pt-14 lg:px-16">
-        <div className="mx-auto max-w-[820px]">{children}</div>
+        <div className={`mx-auto ${wide ? "max-w-[1200px]" : "max-w-[820px]"}`}>{children}</div>
       </main>
     </div>
   );

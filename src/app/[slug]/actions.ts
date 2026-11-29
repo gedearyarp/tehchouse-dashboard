@@ -84,3 +84,50 @@ export async function saveMeeting(slug: string, input: { title: string; transcri
     await data.addMeeting(slug, input);
   });
 }
+
+// ---------- Team: client details ----------
+
+export async function saveDetails(slug: string, fields: Record<string, string>) {
+  return run(slug, async () => {
+    await data.updateOnboarding(slug, fields);
+  });
+}
+
+// ---------- Team: Kanban ----------
+
+export async function saveTask(slug: string, input: data.TaskInput) {
+  return run(slug, async () => {
+    await data.upsertTask(slug, input, "team");
+  });
+}
+
+export async function moveTask(slug: string, id: string, status: data.TaskInput["status"], sortOrder: number) {
+  return run(slug, async () => {
+    await data.upsertTask(slug, { id, status, sort_order: sortOrder }, "team");
+  });
+}
+
+export async function removeTask(slug: string, id: string) {
+  return run(slug, () => data.deleteTask(slug, id));
+}
+
+// ---------- Team: weekly reports ----------
+
+export async function suggestReport(slug: string, weekStart: string) {
+  return run(slug, () => data.suggestWeeklyReport(slug, weekStart));
+}
+
+export async function saveReport(slug: string, input: data.WeeklyReportInput) {
+  return run(slug, async () => {
+    const r = await data.saveWeeklyReport(slug, input, "team");
+    return r.id;
+  });
+}
+
+export async function publishReport(slug: string, id: string, published: boolean) {
+  return run(slug, () => data.setWeeklyReportPublished(slug, id, published));
+}
+
+export async function removeReport(slug: string, id: string) {
+  return run(slug, () => data.deleteWeeklyReport(slug, id));
+}

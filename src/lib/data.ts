@@ -8,6 +8,9 @@ import type {
   Question,
   Requirement,
   Review,
+  Task,
+  TaskStatus,
+  WeeklyReport,
   Workspace,
 } from "./types";
 
@@ -72,6 +75,8 @@ export interface WorkspaceBundle {
   questions: Question[];
   documents: DocumentRow[];
   meetings: Meeting[];
+  tasks: Task[];
+  weeklyReports: WeeklyReport[];
 }
 
 export async function getWorkspaceBundle(
@@ -81,7 +86,7 @@ export async function getWorkspaceBundle(
   const workspace = await getWorkspace(slug);
   if (!workspace) return null;
   const id = workspace.id;
-  const [requirements, reviews, questions, documents, meetings] = await Promise.all([
+  const [requirements, reviews, questions, documents, meetings, tasks, weeklyReports] = await Promise.all([
     db()
       .from("dash_requirements")
       .select("*")
@@ -96,6 +101,8 @@ export async function getWorkspaceBundle(
     opts.includeMeetings
       ? db().from("dash_meetings").select("*").eq("workspace_id", id).order("meeting_date", { ascending: false }).then(check)
       : Promise.resolve([]),
+    db().from("dash_tasks").select("*").eq("workspace_id", id).order("sort_order").order("created_at").then(check),
+    db().from("dash_weekly_reports").select("*").eq("workspace_id", id).order("week_start", { ascending: false }).then(check),
   ]);
   return {
     workspace,
@@ -104,6 +111,8 @@ export async function getWorkspaceBundle(
     questions: questions as Question[],
     documents: documents as DocumentRow[],
     meetings: meetings as Meeting[],
+    tasks: tasks as Task[],
+    weeklyReports: weeklyReports as WeeklyReport[],
   };
 }
 
@@ -194,8 +203,8 @@ export async function reviewRequirement(
   if (!reviewer.name?.trim()) throw new UserError("Enter your name before reviewing");
   if (action === "revisi" && !comment?.trim()) throw new UserError("Describe what needs to change");
   const req = check(
-    await db().from("dash_requirements").select("id").eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
-  );
+    await db().from("dash_requirements").select("id, title").eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
+  ) as { id: string; title: string } | null;
   if (!req) throw new UserError("Requirement not found");
   check(
     await db().from("dash_reviews").insert({
@@ -213,6 +222,15 @@ export async function reviewRequirement(
       .update({ status: action === "setuju" ? "confirmed" : "revisi" })
       .eq("id", id),
   );
+  // A change request from the client lands on the team's board automatically.
+  if (action === "revisi") {
+    await insertTask(ws.id, {
+      title: `Revise: ${req.title}`,
+      description: `${reviewer.name.trim()}${reviewer.title?.trim() ? ` (${reviewer.title.trim()})` : ""} requested changes:\n${comment!.trim()}`,
+      requirement_id: id,
+      created_by: "client",
+    });
+  }
 }
 
 export async function signOff(slug: string, reviewer: { name: string; title?: string | null }): Promise<void> {
@@ -348,4 +366,180 @@ export async function documentDownloadUrl(slug: string, id: string): Promise<str
   const res = await db().storage.from(DOCUMENTS_BUCKET).createSignedUrl(doc.storage_path, 60, { download: doc.name });
   if (res.error) return null;
   return res.data.signedUrl;
+}
+
+// ---------- Tasks (Kanban) ----------
+
+export interface TaskInput {
+  id?: string;
+  title?: string;
+  description?: string;
+  status?: TaskStatus;
+  assignee?: string | null;
+  due_date?: string | null;
+  requirement_id?: string | null;
+  sort_order?: number;
+}
+
+const TASK_STATUSES: TaskStatus[] = ["todo", "in_progress", "done"];
+
+async function nextSortOrder(workspaceId: string, status: TaskStatus): Promise<number> {
+  const last = check(
+    await db()
+      .from("dash_tasks")
+      .select("sort_order")
+      .eq("workspace_id", workspaceId)
+      .eq("status", status)
+      .order("sort_order", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ) as { sort_order: number } | null;
+  return (last?.sort_order ?? 0) + 1;
+}
+
+async function insertTask(
+  workspaceId: string,
+  input: TaskInput & { title: string; created_by: string },
+): Promise<Task> {
+  const status = input.status ?? "todo";
+  return check(
+    await db()
+      .from("dash_tasks")
+      .insert({
+        workspace_id: workspaceId,
+        title: input.title.trim(),
+        description: input.description?.trim() ?? "",
+        status,
+        assignee: input.assignee?.trim() || null,
+        due_date: input.due_date || null,
+        requirement_id: input.requirement_id || null,
+        sort_order: input.sort_order ?? (await nextSortOrder(workspaceId, status)),
+        completed_at: status === "done" ? new Date().toISOString() : null,
+        created_by: input.created_by,
+      })
+      .select()
+      .single(),
+  ) as Task;
+}
+
+export async function upsertTask(slug: string, input: TaskInput, actor: "ai" | "team"): Promise<Task> {
+  const ws = await requireWorkspace(slug);
+  if (input.status && !TASK_STATUSES.includes(input.status)) throw new UserError("status must be todo, in_progress, or done");
+  if (input.requirement_id) {
+    const r = check(
+      await db().from("dash_requirements").select("id").eq("id", input.requirement_id).eq("workspace_id", ws.id).maybeSingle(),
+    );
+    if (!r) throw new UserError("Linked requirement not found in this workspace");
+  }
+  if (!input.id) {
+    if (!input.title?.trim()) throw new UserError("Task title is required");
+    return insertTask(ws.id, { ...input, title: input.title, created_by: actor });
+  }
+  const existing = check(
+    await db().from("dash_tasks").select("*").eq("id", input.id).eq("workspace_id", ws.id).maybeSingle(),
+  ) as Task | null;
+  if (!existing) throw new UserError("Task not found in this workspace");
+  const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (input.title !== undefined) {
+    if (!input.title.trim()) throw new UserError("Task title is required");
+    patch.title = input.title.trim();
+  }
+  if (input.description !== undefined) patch.description = input.description.trim();
+  if (input.assignee !== undefined) patch.assignee = input.assignee?.trim() || null;
+  if (input.due_date !== undefined) patch.due_date = input.due_date || null;
+  if (input.requirement_id !== undefined) patch.requirement_id = input.requirement_id || null;
+  if (input.sort_order !== undefined) patch.sort_order = input.sort_order;
+  if (input.status !== undefined && input.status !== existing.status) {
+    patch.status = input.status;
+    patch.completed_at = input.status === "done" ? new Date().toISOString() : null;
+    if (input.sort_order === undefined) patch.sort_order = await nextSortOrder(ws.id, input.status);
+  }
+  return check(await db().from("dash_tasks").update(patch).eq("id", existing.id).select().single()) as Task;
+}
+
+export async function deleteTask(slug: string, id: string): Promise<void> {
+  const ws = await requireWorkspace(slug);
+  check(await db().from("dash_tasks").delete().eq("id", id).eq("workspace_id", ws.id));
+}
+
+// ---------- Weekly reports ----------
+
+/** Monday of the week containing the given date, as YYYY-MM-DD (UTC). */
+export function weekStartOf(date: Date | string = new Date()): string {
+  const d = typeof date === "string" ? new Date(`${date}T00:00:00Z`) : new Date(date);
+  const day = d.getUTCDay(); // 0 = Sunday
+  d.setUTCDate(d.getUTCDate() - ((day + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+export interface WeeklyReportInput {
+  week_start?: string;
+  summary?: string;
+  done?: string;
+  in_progress?: string;
+  needs_from_client?: string;
+  next_week?: string;
+}
+
+const REPORT_FIELDS = ["summary", "done", "in_progress", "needs_from_client", "next_week"] as const;
+
+/** Bullet lists pulled from the board: tasks finished this week and tasks in progress. */
+export async function suggestWeeklyReport(slug: string, weekStart?: string): Promise<Required<Pick<WeeklyReportInput, "done" | "in_progress">>> {
+  const ws = await requireWorkspace(slug);
+  const start = weekStartOf(weekStart ?? new Date());
+  const end = new Date(`${start}T00:00:00Z`);
+  end.setUTCDate(end.getUTCDate() + 7);
+  const tasks = check(await db().from("dash_tasks").select("*").eq("workspace_id", ws.id)) as Task[];
+  const done = tasks.filter(
+    (t) => t.status === "done" && t.completed_at && t.completed_at >= `${start}T00:00:00Z` && t.completed_at < end.toISOString(),
+  );
+  const doing = tasks.filter((t) => t.status === "in_progress");
+  return {
+    done: done.map((t) => `- ${t.title}`).join("\n"),
+    in_progress: doing.map((t) => `- ${t.title}`).join("\n"),
+  };
+}
+
+/** Create or update the draft for a week. Published reports can only be edited by the team. */
+export async function saveWeeklyReport(slug: string, input: WeeklyReportInput, actor: "ai" | "team"): Promise<WeeklyReport> {
+  const ws = await requireWorkspace(slug);
+  const week = weekStartOf(input.week_start ?? new Date());
+  const existing = check(
+    await db().from("dash_weekly_reports").select("*").eq("workspace_id", ws.id).eq("week_start", week).maybeSingle(),
+  ) as WeeklyReport | null;
+  if (existing?.status === "published" && actor === "ai") {
+    throw new UserError(`The report for the week of ${week} is already published. Ask the team to unpublish it first.`);
+  }
+  const patch: Record<string, unknown> = { updated_by: actor, updated_at: new Date().toISOString() };
+  for (const k of REPORT_FIELDS) if (input[k] !== undefined) patch[k] = (input[k] ?? "").trim();
+  if (existing) {
+    return check(await db().from("dash_weekly_reports").update(patch).eq("id", existing.id).select().single()) as WeeklyReport;
+  }
+  return check(
+    await db()
+      .from("dash_weekly_reports")
+      .insert({ ...patch, workspace_id: ws.id, week_start: week })
+      .select()
+      .single(),
+  ) as WeeklyReport;
+}
+
+export async function setWeeklyReportPublished(slug: string, id: string, published: boolean): Promise<void> {
+  const ws = await requireWorkspace(slug);
+  const report = check(
+    await db().from("dash_weekly_reports").select("*").eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
+  ) as WeeklyReport | null;
+  if (!report) throw new UserError("Report not found");
+  if (published && !REPORT_FIELDS.some((k) => report[k].trim())) throw new UserError("Write something before publishing");
+  check(
+    await db()
+      .from("dash_weekly_reports")
+      .update({ status: published ? "published" : "draft", published_at: published ? new Date().toISOString() : null })
+      .eq("id", id),
+  );
+}
+
+export async function deleteWeeklyReport(slug: string, id: string): Promise<void> {
+  const ws = await requireWorkspace(slug);
+  check(await db().from("dash_weekly_reports").delete().eq("id", id).eq("workspace_id", ws.id));
 }

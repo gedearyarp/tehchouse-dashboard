@@ -68,3 +68,37 @@ export interface Meeting {
   transcript: string;
   created_at: string;
 }
+
+export type TaskStatus = "todo" | "in_progress" | "done";
+
+export interface Task {
+  id: string;
+  workspace_id: string;
+  title: string;
+  description: string;
+  status: TaskStatus;
+  assignee: string | null;
+  due_date: string | null;
+  requirement_id: string | null;
+  sort_order: number;
+  completed_at: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WeeklyReport {
+  id: string;
+  workspace_id: string;
+  week_start: string;
+  summary: string;
+  done: string;
+  in_progress: string;
+  needs_from_client: string;
+  next_week: string;
+  status: "draft" | "published";
+  published_at: string | null;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+}
