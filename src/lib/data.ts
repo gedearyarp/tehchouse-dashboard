@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { customAlphabet } from "nanoid";
 import { db, DOCUMENTS_BUCKET } from "./supabase";
 import { ONBOARDING_FIELDS } from "./constants";
@@ -58,9 +59,10 @@ export async function listWorkspaces(includeArchived = false): Promise<Workspace
   return check(await q) as Workspace[];
 }
 
-export async function getWorkspace(slug: string): Promise<Workspace | null> {
+/** Cached per request, so the page and its metadata share one query. */
+export const getWorkspace = cache(async (slug: string): Promise<Workspace | null> => {
   return check(await db().from("dash_workspaces").select("*").eq("slug", slug).maybeSingle()) as Workspace | null;
-}
+});
 
 async function requireWorkspace(slug: string): Promise<Workspace> {
   const ws = await getWorkspace(slug);

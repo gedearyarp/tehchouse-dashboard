@@ -3,6 +3,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useTabs } from "./Tabs";
 import { ClipboardList, FileCheck2, LayoutGrid, Menu, MessagesSquare, Newspaper, SquareKanban, X, ExternalLink } from "lucide-react";
 
 const ICONS = {
@@ -29,12 +30,13 @@ export function Shell({
   clientName,
   mode,
   items,
-  active,
+  active: activeProp,
   footer,
-  wide,
+  wideTabs = [],
   children,
 }: {
-  wide?: boolean;
+  /** Tabs that use the wide content column (e.g. Kanban). */
+  wideTabs?: string[];
   clientName: string;
   mode: "client" | "dev";
   items: NavItem[];
@@ -42,6 +44,9 @@ export function Shell({
   footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const tabs = useTabs();
+  const active = tabs?.active ?? activeProp;
+  const wide = wideTabs.includes(active);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -72,6 +77,12 @@ export function Shell({
               <li key={item.key}>
                 <Link
                   href={item.href}
+                  onClick={(e) => {
+                    if (!tabs || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                    e.preventDefault();
+                    tabs.go(item.key, item.href);
+                    setOpen(false);
+                  }}
                   aria-current={isActive ? "page" : undefined}
                   className={`group relative flex items-center gap-3 px-3 py-2.5 text-sm transition-colors duration-150 ${
                     isActive ? "bg-surface-2 text-ink" : "text-ink-2 hover:bg-surface-2/60 hover:text-ink"

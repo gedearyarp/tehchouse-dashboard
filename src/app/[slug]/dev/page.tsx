@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getWorkspaceBundle } from "@/lib/data";
+import { getWorkspace, getWorkspaceBundle } from "@/lib/data";
 import { DETAIL_FIELDS } from "@/lib/constants";
 import { Shell, PageHeader, DevLink, type NavItem } from "@/components/Shell";
 import { DevMeetings, DevPrd } from "@/components/dev/DevPanels";
@@ -7,13 +7,14 @@ import { DevOverview } from "@/components/dev/DevOverview";
 import { Kanban } from "@/components/dev/Kanban";
 import { WeeklyReports } from "@/components/dev/WeeklyReports";
 import { currentWeekStart } from "@/components/client/weeks";
+import { TabPanel, TabsProvider } from "@/components/Tabs";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const bundle = await getWorkspaceBundle(slug);
-  return { title: bundle ? `[dev] ${bundle.workspace.client_name}` : "TehcHouse" };
+  const ws = await getWorkspace(slug);
+  return { title: ws ? `[dev] ${ws.client_name}` : "TehcHouse" };
 }
 
 const TABS = ["overview", "prd", "kanban", "reports", "meetings"] as const;
@@ -63,41 +64,13 @@ export default async function DevPage({
   );
 
   return (
-    <Shell clientName={workspace.client_name} mode="dev" items={items} active={tab} footer={footer} wide={tab === "kanban"}>
-      {tab === "overview" ? (
-        <>
+    <TabsProvider initial={tab} tabs={TABS} defaultTab="prd">
+      <Shell clientName={workspace.client_name} mode="dev" items={items} active={tab} footer={footer} wideTabs={["kanban"]}>
+        <TabPanel tab="overview">
           <PageHeader label="[ Overview ]" title="Client details" description="What the client sees on their Overview, plus team-only notes, questions, and documents." />
           <DevOverview slug={slug} details={workspace.onboarding} questions={questions} documents={documents} />
-        </>
-      ) : tab === "kanban" ? (
-        <>
-          <PageHeader
-            label="[ Kanban ]"
-            title="Build board"
-            description={tasks.length ? `${tasksDone} of ${tasks.length} tasks done. Client change requests land in To do automatically.` : "Add tasks, or ask Claude to break a module into tasks."}
-          />
-          <Kanban
-            slug={slug}
-            tasks={tasks}
-            requirements={requirements.map((r) => ({ id: r.id, title: r.title, module: r.module }))}
-          />
-        </>
-      ) : tab === "reports" ? (
-        <>
-          <PageHeader
-            label="[ Weekly reports ]"
-            title="Weekly reports"
-            description="Drafts stay private. Publishing sends the report to the client's Weekly updates tab."
-          />
-          <WeeklyReports slug={slug} reports={weeklyReports} clientHref={`/${slug}`} />
-        </>
-      ) : tab === "meetings" ? (
-        <>
-          <PageHeader label="[ Meetings ]" title="Meeting transcripts" description="Source material Claude uses to draft the PRD, questions, and client details." />
-          <DevMeetings slug={slug} meetings={meetings} />
-        </>
-      ) : (
-        <>
+        </TabPanel>
+        <TabPanel tab="prd">
           <PageHeader
             label="[ Requirements ]"
             title="Requirements"
@@ -108,8 +81,28 @@ export default async function DevPage({
             }
           />
           <DevPrd slug={slug} requirements={requirements} reviews={reviews} meetings={meetings} />
-        </>
-      )}
-    </Shell>
+        </TabPanel>
+        <TabPanel tab="kanban">
+          <PageHeader
+            label="[ Kanban ]"
+            title="Build board"
+            description={tasks.length ? `${tasksDone} of ${tasks.length} tasks done. Client change requests land in To do automatically.` : "Add tasks, or ask Claude to break a module into tasks."}
+          />
+          <Kanban slug={slug} tasks={tasks} requirements={requirements.map((r) => ({ id: r.id, title: r.title, module: r.module }))} />
+        </TabPanel>
+        <TabPanel tab="reports">
+          <PageHeader
+            label="[ Weekly reports ]"
+            title="Weekly reports"
+            description="Drafts stay private. Publishing sends the report to the client's Weekly updates tab."
+          />
+          <WeeklyReports slug={slug} reports={weeklyReports} clientHref={`/${slug}`} />
+        </TabPanel>
+        <TabPanel tab="meetings">
+          <PageHeader label="[ Meetings ]" title="Meeting transcripts" description="Source material Claude uses to draft the PRD, questions, and client details." />
+          <DevMeetings slug={slug} meetings={meetings} />
+        </TabPanel>
+      </Shell>
+    </TabsProvider>
   );
 }

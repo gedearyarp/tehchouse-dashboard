@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getWorkspaceBundle } from "@/lib/data";
+import { getWorkspace, getWorkspaceBundle } from "@/lib/data";
 import { publicDetails } from "@/lib/constants";
 import { ReviewerBadge, ReviewerProvider } from "@/components/ReviewerProvider";
 import { Shell, PageHeader, type NavItem } from "@/components/Shell";
@@ -7,13 +7,14 @@ import { OverviewTab } from "@/components/client/OverviewTab";
 import { PrdTab } from "@/components/client/PrdTab";
 import { UpdatesTab } from "@/components/client/UpdatesTab";
 import { PrintButton } from "@/components/client/PrintButton";
+import { TabPanel, TabsProvider } from "@/components/Tabs";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const bundle = await getWorkspaceBundle(slug);
-  return { title: bundle ? `${bundle.workspace.client_name} / TehcHouse` : "TehcHouse" };
+  const ws = await getWorkspace(slug);
+  return { title: ws ? `${ws.client_name} / TehcHouse` : "TehcHouse" };
 }
 
 const TABS = ["overview", "prd", "updates"] as const;
@@ -69,9 +70,13 @@ export default async function ClientPage({
 
   return (
     <ReviewerProvider>
-      <Shell clientName={workspace.client_name} mode="client" items={items} active={tab} footer={<ReviewerBadge />}>
-        {tab === "prd" ? (
-          <>
+      <TabsProvider initial={tab} tabs={TABS}>
+        <Shell clientName={workspace.client_name} mode="client" items={items} active={tab} footer={<ReviewerBadge />}>
+          <TabPanel tab="overview">
+            <PageHeader label="[ Overview ]" title={workspace.client_name} />
+            <OverviewTab slug={slug} details={details} requirements={requirements} signoff={signoff} latestReport={reports[0] ?? null} />
+          </TabPanel>
+          <TabPanel tab="prd">
             <PageHeader
               label="[ Requirements ]"
               title="Product requirements"
@@ -83,9 +88,8 @@ export default async function ClientPage({
               actions={requirements.length > 0 ? <PrintButton /> : undefined}
             />
             <PrdTab slug={slug} clientName={workspace.client_name} requirements={requirements} reviews={reviews} signoff={signoff} />
-          </>
-        ) : tab === "updates" ? (
-          <>
+          </TabPanel>
+          <TabPanel tab="updates">
             <PageHeader
               label="[ Weekly updates ]"
               title="Progress, week by week"
@@ -93,14 +97,9 @@ export default async function ClientPage({
               actions={reports.length > 0 ? <PrintButton /> : undefined}
             />
             <UpdatesTab reports={reports} />
-          </>
-        ) : (
-          <>
-            <PageHeader label="[ Overview ]" title={workspace.client_name} />
-            <OverviewTab slug={slug} details={details} requirements={requirements} signoff={signoff} latestReport={reports[0] ?? null} />
-          </>
-        )}
-      </Shell>
+          </TabPanel>
+        </Shell>
+      </TabsProvider>
     </ReviewerProvider>
   );
 }

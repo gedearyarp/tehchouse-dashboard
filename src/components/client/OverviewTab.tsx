@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { TabLink } from "@/components/Tabs";
 import { ArrowUpRight } from "lucide-react";
 import { DETAIL_FIELDS } from "@/lib/constants";
 import type { Requirement, Signoff, WeeklyReport } from "@/lib/types";
@@ -34,7 +34,7 @@ export function OverviewTab({
       )}
 
       <section className="grid gap-px border border-line bg-line sm:grid-cols-2">
-        <Link href={`/${slug}?tab=prd`} className="group bg-surface p-6 transition-colors hover:bg-surface-2">
+        <TabLink tab="prd" href={`/${slug}?tab=prd`} className="group bg-surface p-6 transition-colors hover:bg-surface-2">
           <div className="flex items-start justify-between">
             <p className="text-sm font-medium text-ink-2">Requirements</p>
             <ArrowUpRight size={16} className="text-ink-4 transition-colors group-hover:text-orange" />
@@ -60,9 +60,9 @@ export function OverviewTab({
               </p>
             </>
           )}
-        </Link>
+        </TabLink>
 
-        <Link href={`/${slug}?tab=updates`} className="group bg-surface p-6 transition-colors hover:bg-surface-2">
+        <TabLink tab="updates" href={`/${slug}?tab=updates`} className="group bg-surface p-6 transition-colors hover:bg-surface-2">
           <div className="flex items-start justify-between">
             <p className="text-sm font-medium text-ink-2">Latest update</p>
             <ArrowUpRight size={16} className="text-ink-4 transition-colors group-hover:text-orange" />
@@ -80,7 +80,7 @@ export function OverviewTab({
           ) : (
             <p className="mt-3 text-sm text-ink-3">Weekly updates start once the build begins.</p>
           )}
-        </Link>
+        </TabLink>
       </section>
 
       {facts.length > 0 && (
