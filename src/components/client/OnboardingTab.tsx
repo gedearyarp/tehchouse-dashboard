@@ -57,7 +57,7 @@ function QuestionsSection({ slug, questions }: { slug: string; questions: Questi
         hint={open ? "Short answers are fine. We'll follow up if we need more detail." : undefined}
       />
       {questions.length === 0 ? (
-        <p className="panel text-sm text-ink-3">No questions yet. We'll add them after our meeting.</p>
+        <p className="panel text-sm text-ink-3">No questions yet. We&apos;ll add them after our meeting.</p>
       ) : (
         <ul className="divide-y divide-line border border-line bg-surface/80">
           {sorted.map((q) => (

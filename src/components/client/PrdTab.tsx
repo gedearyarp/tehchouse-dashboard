@@ -31,7 +31,7 @@ export function PrdTab({
   if (requirements.length === 0) {
     return (
       <div className="panel">
-        <p className="font-heading text-lg font-semibold">We're drafting your requirements</p>
+        <p className="font-heading text-lg font-semibold">We&apos;re drafting your requirements</p>
         <p className="mt-2 text-sm leading-relaxed text-ink-2">
           Our team is turning our meeting notes into requirements. In the meantime, you can fill in the Onboarding tab.
         </p>
@@ -190,7 +190,7 @@ function RequirementRow({
           )
         )}
         {req.status === "revisi" && !revising && (
-          <p className="mt-3 text-xs text-ink-3">Our team is updating this item. We'll ask you to review it again.</p>
+          <p className="mt-3 text-xs text-ink-3">Our team is updating this item. We&apos;ll ask you to review it again.</p>
         )}
         {err && <p className="mt-2 text-sm text-danger">{err}</p>}
       </div>

@@ -341,7 +341,7 @@ export function DevOnboarding({
       <section>
         <h2 className="mb-4 font-heading text-xl font-semibold">Client documents</h2>
         {documents.length === 0 ? (
-          <p className="panel text-sm text-ink-3">The client hasn't uploaded any documents yet.</p>
+          <p className="panel text-sm text-ink-3">The client hasn&apos;t uploaded any documents yet.</p>
         ) : (
           <ul className="divide-y divide-line border border-line bg-surface/80">
             {documents.map((d) => (
