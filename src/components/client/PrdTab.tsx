@@ -1,24 +1,12 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Check, PenLine } from "lucide-react";
 import { STATUS_CLASS, STATUS_LABEL } from "@/lib/constants";
 import type { Requirement, Review, Signoff } from "@/lib/types";
 import { reviewRequirement, signOff } from "@/app/[slug]/actions";
 import { useReviewer } from "@/components/ReviewerProvider";
-
-export function groupByModule(reqs: Requirement[]): [string, Requirement[]][] {
-  const map = new Map<string, Requirement[]>();
-  for (const r of reqs) {
-    const list = map.get(r.module) ?? [];
-    list.push(r);
-    map.set(r.module, list);
-  }
-  return Array.from(map.entries());
-}
-
-export function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
-}
+import { formatDate, groupByModule, moduleAnchor } from "./format";
 
 export function PrdTab({
   slug,
@@ -33,74 +21,101 @@ export function PrdTab({
   reviews: Review[];
   signoff: Signoff | null;
 }) {
-  const confirmed = requirements.filter((r) => r.status === "confirmed").length;
+  const count = (s: Requirement["status"]) => requirements.filter((r) => r.status === s).length;
   const latestReview = new Map<string, Review>();
   for (const rv of reviews) if (!latestReview.has(rv.requirement_id)) latestReview.set(rv.requirement_id, rv);
-  const changedAfterSignoff = signoff
-    ? requirements.filter((r) => new Date(r.updated_at) > new Date(signoff.at)).length
-    : 0;
+  const isChanged = (r: Requirement) => !!signoff && new Date(r.updated_at) > new Date(signoff.at);
+  const changedAfterSignoff = requirements.filter(isChanged).length;
+  const groups = groupByModule(requirements);
+
+  if (requirements.length === 0) {
+    return (
+      <div className="panel">
+        <p className="font-heading text-lg font-semibold">Requirement sedang disusun</p>
+        <p className="mt-2 text-sm leading-relaxed text-ink-2">
+          Tim kami sedang menyusun requirement dari hasil meeting. Sambil menunggu, kamu bisa melengkapi tab Onboarding.
+        </p>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      <div className="print-only mb-6">
-        <p className="text-xs font-semibold tracking-widest">TEHC HOUSE</p>
-        <h1 className="mt-1 text-2xl font-semibold">Product Requirements: {clientName}</h1>
-        <p className="text-sm text-neutral-500">Dicetak {formatDate(new Date().toISOString())}</p>
-      </div>
-
-      <div className="no-print flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-neutral-600">
-          <span className="font-semibold text-neutral-900">{confirmed}</span> dari {requirements.length} item sudah
-          Confirmed
+    <div>
+      <div className="print-only mb-8">
+        <p style={{ fontSize: 11, letterSpacing: "0.1em" }}>TEHCHOUSE / PRODUCT REQUIREMENTS</p>
+        <h1 style={{ fontSize: 26, fontWeight: 700, marginTop: 6 }}>{clientName}</h1>
+        <p style={{ fontSize: 12, marginTop: 4 }}>
+          Dicetak {formatDate(new Date().toISOString())}
+          {signoff ? ` / Sign-off oleh ${signoff.name}${signoff.title ? ` (${signoff.title})` : ""}, ${formatDate(signoff.at)}` : ""}
         </p>
-        <button className="btn-secondary" onClick={() => window.print()}>
-          Download PDF
-        </button>
       </div>
 
-      {requirements.length === 0 && (
-        <div className="card text-sm text-neutral-500">Tim kami sedang menyusun requirement. Cek lagi nanti ya.</div>
+      <div className="no-print mb-10 grid grid-cols-3 border border-line bg-surface/80">
+        <Stat label="Perlu review" value={count("draft")} tone={count("draft") ? "text-ink" : "text-ink-4"} />
+        <Stat label="Revisi" value={count("revisi")} tone={count("revisi") ? "text-orange" : "text-ink-4"} border />
+        <Stat label="Confirmed" value={count("confirmed")} tone={count("confirmed") ? "text-blue" : "text-ink-4"} border />
+      </div>
+
+      {groups.length > 1 && (
+        <nav className="no-print mb-10 flex flex-wrap gap-2" aria-label="Lompat ke modul">
+          {groups.map(([module, items]) => (
+            <a
+              key={module}
+              href={`#${moduleAnchor(module)}`}
+              className="border border-line px-3 py-1.5 text-xs text-ink-2 transition-colors hover:border-ink-4 hover:text-ink"
+            >
+              {module} <span className="ml-1 font-mono text-ink-4">{items.length}</span>
+            </a>
+          ))}
+        </nav>
       )}
 
-      {groupByModule(requirements).map(([module, items]) => (
-        <section key={module}>
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-neutral-500">{module}</h2>
-          <div className="space-y-3">
-            {items.map((r) => (
-              <RequirementCard
-                key={r.id}
-                slug={slug}
-                req={r}
-                review={latestReview.get(r.id)}
-                changedAfterSignoff={!!signoff && new Date(r.updated_at) > new Date(signoff.at)}
-              />
-            ))}
-          </div>
-        </section>
-      ))}
+      <div className="space-y-12">
+        {groups.map(([module, items]) => (
+          <section key={module} id={moduleAnchor(module)} className="scroll-mt-20">
+            <h2 className="mb-4 flex items-baseline gap-3 font-heading text-xl font-semibold">
+              <span className="font-mono text-sm font-normal text-orange">{"//"}</span>
+              {module}
+            </h2>
+            <div className="divide-y divide-line border border-line bg-surface/80">
+              {items.map((r) => (
+                <RequirementRow key={r.id} slug={slug} req={r} review={latestReview.get(r.id)} changed={isChanged(r)} />
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
 
-      {requirements.length > 0 && (
-        <SignoffPanel
-          slug={slug}
-          signoff={signoff}
-          allConfirmed={confirmed === requirements.length}
-          changedAfterSignoff={changedAfterSignoff}
-        />
-      )}
+      <SignoffPanel
+        slug={slug}
+        signoff={signoff}
+        total={requirements.length}
+        confirmed={count("confirmed")}
+        changedAfterSignoff={changedAfterSignoff}
+      />
     </div>
   );
 }
 
-function RequirementCard({
+function Stat({ label, value, tone, border }: { label: string; value: number; tone: string; border?: boolean }) {
+  return (
+    <div className={`px-4 py-4 sm:px-6 sm:py-5 ${border ? "border-l border-line" : ""}`}>
+      <p className={`font-heading text-2xl font-bold sm:text-3xl ${tone}`}>{value}</p>
+      <p className="mt-1 text-xs text-ink-3">{label}</p>
+    </div>
+  );
+}
+
+function RequirementRow({
   slug,
   req,
   review,
-  changedAfterSignoff,
+  changed,
 }: {
   slug: string;
   req: Requirement;
   review?: Review;
-  changedAfterSignoff: boolean;
+  changed: boolean;
 }) {
   const { ensureReviewer } = useReviewer();
   const [revising, setRevising] = useState(false);
@@ -122,40 +137,40 @@ function RequirementCard({
   };
 
   return (
-    <article className="card">
-      <div className="flex items-start justify-between gap-3">
-        <h3 className="font-medium">{req.title}</h3>
+    <article className="panel border-0 bg-transparent backdrop-blur-none">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <h3 className="min-w-0 flex-1 text-[16px] leading-snug font-semibold text-ink">{req.title}</h3>
         <div className="flex shrink-0 items-center gap-1.5">
-          {changedAfterSignoff && <span className="badge bg-sky-50 text-sky-700 ring-sky-200">Berubah setelah sign-off</span>}
-          <span className={`badge ${STATUS_CLASS[req.status]}`}>{STATUS_LABEL[req.status]}</span>
+          {changed && <span className="tag border-line-strong text-ink-2">Diubah</span>}
+          <span className={`tag ${STATUS_CLASS[req.status]}`}>{STATUS_LABEL[req.status]}</span>
         </div>
       </div>
-      {req.description && <p className="mt-2 whitespace-pre-wrap text-sm text-neutral-700">{req.description}</p>}
+      {req.description && <p className="mt-2 max-w-[68ch] text-[15px] leading-relaxed whitespace-pre-wrap text-ink-2">{req.description}</p>}
 
       {review && (
-        <p className="mt-3 text-xs text-neutral-500">
-          {review.action === "setuju" ? "Disetujui" : "Minta revisi"} oleh {review.reviewer_name}
-          {review.reviewer_title ? ` (${review.reviewer_title})` : ""}, {formatDate(review.created_at)}
-          {review.action === "revisi" && review.comment && (
-            <span className="mt-1 block whitespace-pre-wrap rounded-lg bg-amber-50 p-2 text-amber-900">{review.comment}</span>
-          )}
-        </p>
+        <div className={`mt-4 text-xs ${review.action === "revisi" ? "border-l-2 border-orange pl-3" : ""}`}>
+          {review.action === "revisi" && review.comment && <p className="mb-1 text-sm whitespace-pre-wrap text-ink">{review.comment}</p>}
+          <p className="text-ink-4">
+            {review.action === "setuju" ? "Disetujui" : "Minta revisi"} oleh {review.reviewer_name}
+            {review.reviewer_title ? ` (${review.reviewer_title})` : ""}, {formatDate(review.created_at)}
+          </p>
+        </div>
       )}
 
-      <div className="no-print mt-4">
+      <div className="no-print">
         {revising ? (
-          <div className="space-y-2">
+          <div className="mt-4 space-y-3">
             <textarea
               rows={3}
               autoFocus
-              className="input"
-              placeholder="Apa yang perlu diubah?"
+              className="input resize-y"
+              placeholder="Apa yang perlu diubah? Tulis sejelas mungkin."
               value={comment}
               onChange={(e) => setComment(e.target.value)}
             />
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button className="btn-primary" disabled={pending || !comment.trim()} onClick={() => act("revisi")}>
-                Kirim revisi
+                {pending ? "Mengirim..." : "Kirim revisi"}
               </button>
               <button className="btn-ghost" onClick={() => setRevising(false)}>
                 Batal
@@ -163,18 +178,21 @@ function RequirementCard({
             </div>
           </div>
         ) : (
-          req.status !== "confirmed" && (
-            <div className="flex gap-2">
+          req.status === "draft" && (
+            <div className="mt-4 flex flex-wrap gap-2">
               <button className="btn-primary" disabled={pending} onClick={() => act("setuju")}>
-                Setuju
+                <Check size={15} /> {pending ? "Menyimpan..." : "Setuju"}
               </button>
               <button className="btn-secondary" disabled={pending} onClick={() => setRevising(true)}>
-                Minta revisi
+                <PenLine size={15} /> Minta revisi
               </button>
             </div>
           )
         )}
-        {err && <p className="mt-2 text-sm text-red-600">{err}</p>}
+        {req.status === "revisi" && !revising && (
+          <p className="mt-3 text-xs text-ink-3">Tim kami sedang memperbarui item ini. Kamu akan diminta review lagi.</p>
+        )}
+        {err && <p className="mt-2 text-sm text-danger">{err}</p>}
       </div>
     </article>
   );
@@ -183,50 +201,78 @@ function RequirementCard({
 function SignoffPanel({
   slug,
   signoff,
-  allConfirmed,
+  total,
+  confirmed,
   changedAfterSignoff,
 }: {
   slug: string;
   signoff: Signoff | null;
-  allConfirmed: boolean;
+  total: number;
+  confirmed: number;
   changedAfterSignoff: number;
 }) {
   const { ensureReviewer } = useReviewer();
+  const [confirming, setConfirming] = useState(false);
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
+  const ready = confirmed === total;
   const needsResign = !!signoff && changedAfterSignoff > 0;
+  const done = !!signoff && !needsResign;
 
   const submit = async () => {
     const r = await ensureReviewer();
     if (!r) return;
-    if (!window.confirm("Sign-off PRD ini? Versi ini akan dikunci sebagai baseline scope.")) return;
     start(async () => {
       const res = await signOff(slug, r);
-      if (!res.ok) setErr(res.error);
+      if (res.ok) {
+        setConfirming(false);
+        setErr(null);
+      } else setErr(res.error);
     });
   };
 
   return (
-    <section className="card border-neutral-900">
-      <h2 className="font-semibold">Sign-off</h2>
-      {signoff && (
-        <p className="mt-1 text-sm text-neutral-700">
-          Di-sign-off oleh <span className="font-medium">{signoff.name}</span>
-          {signoff.title ? ` (${signoff.title})` : ""} pada {formatDate(signoff.at)}.
-        </p>
-      )}
-      {needsResign && (
-        <p className="mt-1 text-sm text-sky-700">
-          Ada {changedAfterSignoff} item yang berubah setelah sign-off. Setujui item tersebut lalu sign-off ulang.
-        </p>
-      )}
-      {(!signoff || needsResign) && (
-        <div className="no-print mt-3">
-          {!allConfirmed && <p className="text-sm text-neutral-500">Sign-off bisa dilakukan setelah semua item Confirmed.</p>}
-          <button className="btn-primary mt-2" disabled={!allConfirmed || pending} onClick={submit}>
-            {signoff ? "Sign-off ulang" : "Sign-off PRD"}
-          </button>
-          {err && <p className="mt-2 text-sm text-red-600">{err}</p>}
+    <section className={`mt-14 border p-6 sm:p-8 ${done ? "border-blue/40 bg-blue/5" : "border-line bg-surface/80"}`}>
+      <p className="label-mono">[ Sign-off ]</p>
+      {done ? (
+        <>
+          <h2 className="mt-3 font-heading text-2xl font-bold">PRD sudah di-sign-off</h2>
+          <p className="mt-2 text-sm leading-relaxed text-ink-2">
+            Oleh {signoff.name}
+            {signoff.title ? ` (${signoff.title})` : ""} pada {formatDate(signoff.at)}. Versi ini jadi acuan scope pengerjaan.
+          </p>
+        </>
+      ) : (
+        <div className="no-print">
+          <h2 className="mt-3 font-heading text-2xl font-bold">{needsResign ? "Perlu sign-off ulang" : "Setujui seluruh PRD"}</h2>
+          <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-ink-2">
+            {needsResign
+              ? `${changedAfterSignoff} item berubah setelah sign-off terakhir. Review item yang ditandai "Diubah", lalu sign-off ulang.`
+              : ready
+                ? "Semua item sudah Confirmed. Sign-off mengunci versi ini sebagai acuan scope pengerjaan."
+                : `Sign-off bisa dilakukan setelah semua item Confirmed. Sekarang ${confirmed} dari ${total}.`}
+          </p>
+          <div className="mt-5 h-[3px] w-full bg-line" aria-hidden="true">
+            <div className="h-full bg-blue transition-[width] duration-300" style={{ width: `${(confirmed / total) * 100}%` }} />
+          </div>
+          {confirming ? (
+            <div className="mt-6 border border-line-strong p-4">
+              <p className="text-sm text-ink">Yakin sign-off? Perubahan setelah ini perlu persetujuan ulang.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button className="btn-primary" disabled={pending} onClick={submit}>
+                  {pending ? "Menyimpan..." : "Ya, sign-off sekarang"}
+                </button>
+                <button className="btn-ghost" onClick={() => setConfirming(false)}>
+                  Batal
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button className="btn-primary mt-6" disabled={!ready} onClick={() => setConfirming(true)}>
+              {needsResign ? "Sign-off ulang" : "Sign-off PRD"}
+            </button>
+          )}
+          {err && <p className="mt-3 text-sm text-danger">{err}</p>}
         </div>
       )}
     </section>

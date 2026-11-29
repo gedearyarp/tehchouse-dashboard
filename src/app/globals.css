@@ -1,53 +1,113 @@
 @import "tailwindcss";
 
+/* Mengikuti DESIGN.md tehchouse.com: selalu gelap, sudut tajam, oranye untuk aksi utama. */
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-dm-sans), system-ui, sans-serif;
+  --font-heading: var(--font-archivo), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --color-bg: #0d0d0d;
+  --color-surface: #111111;
+  --color-surface-2: #1a1a1a;
+  --color-line: #222222;
+  --color-line-strong: #333333;
+  --color-ink: #ffffff;
+  --color-ink-2: #b0b0b0;
+  --color-ink-3: #8c8c8c;
+  --color-ink-4: #666666;
+  --color-orange: #e5641d;
+  --color-orange-hover: #ff6b2b;
+  --color-blue: #289acc;
+  --color-danger: #f87171;
 }
 
 body {
-  background: #fafaf9;
-  color: #171717;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-heading);
+}
+
+::selection {
+  background: rgba(229, 100, 29, 0.35);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-orange);
+  outline-offset: 2px;
 }
 
 @layer components {
+  .label-mono {
+    @apply font-mono text-[11px] uppercase tracking-[0.1em] text-ink-3;
+  }
   .input {
-    @apply w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-900 focus:ring-2 focus:ring-neutral-900/10;
+    @apply w-full rounded-none border border-line bg-bg px-3 py-2.5 text-sm text-ink placeholder:text-ink-4 outline-none transition-colors duration-150 hover:border-line-strong focus:border-orange;
   }
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-1 rounded-lg bg-neutral-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-none bg-orange px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-orange-hover disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-orange;
   }
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-1 rounded-lg border border-neutral-300 bg-white px-3.5 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-none border border-line-strong px-4 py-2.5 text-sm font-medium text-ink transition-colors duration-150 hover:border-ink-4 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40;
   }
   .btn-ghost {
-    @apply inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm text-neutral-600 hover:bg-neutral-100;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-none px-2.5 py-1.5 text-sm text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink;
   }
-  .card {
-    @apply rounded-xl border border-neutral-200 bg-white p-5;
+  .panel {
+    @apply border border-line bg-surface/80 p-5 backdrop-blur-sm sm:p-6;
   }
-  .badge {
-    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset;
-  }
-}
-
-@media print {
-  .no-print {
-    display: none !important;
-  }
-  body {
-    background: white;
-  }
-  .card {
-    border: none;
-    padding: 0;
-    break-inside: avoid;
-  }
-  .print-only {
-    display: block !important;
+  .tag {
+    @apply inline-flex items-center gap-1.5 border px-2 py-0.5 font-mono text-[11px] uppercase tracking-[0.06em] whitespace-nowrap;
   }
 }
 
 .print-only {
   display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* PDF: cetak terang supaya mudah dibaca dan hemat tinta. */
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
+  .no-print,
+  .bg-layer {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  html,
+  body,
+  main,
+  .panel {
+    background: #fff !important;
+    color: #111 !important;
+    backdrop-filter: none !important;
+  }
+  .panel {
+    border: 0 !important;
+    border-top: 1px solid #ddd !important;
+    padding: 12px 0 !important;
+    break-inside: avoid;
+  }
+  * {
+    color: #111 !important;
+    border-color: #ccc !important;
+  }
+  .app-shell {
+    display: block !important;
+  }
 }

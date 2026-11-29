@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { ChevronDown, FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import { ONBOARDING_FIELDS, STATUS_CLASS, STATUS_LABEL } from "@/lib/constants";
 import type { DocumentRow, Meeting, Question, Requirement, Review } from "@/lib/types";
 import {
@@ -11,7 +12,7 @@ import {
   saveRequirement,
   type ActionResult,
 } from "@/app/[slug]/actions";
-import { formatDate, groupByModule } from "@/components/client/PrdTab";
+import { formatDate, groupByModule, moduleAnchor } from "@/components/client/format";
 
 function useAction() {
   const [pending, start] = useTransition();
@@ -25,6 +26,29 @@ function useAction() {
       } else setErr(res.error);
     });
   return { pending, err, run };
+}
+
+/** Tombol hapus dengan konfirmasi inline, tanpa dialog browser. */
+function DeleteButton({ onConfirm, disabled }: { onConfirm: () => void; disabled?: boolean }) {
+  const [asking, setAsking] = useState(false);
+  if (asking) {
+    return (
+      <span className="inline-flex items-center gap-1 text-xs">
+        <span className="text-ink-3">Hapus?</span>
+        <button className="btn-ghost text-danger" disabled={disabled} onClick={onConfirm}>
+          Ya
+        </button>
+        <button className="btn-ghost" onClick={() => setAsking(false)}>
+          Batal
+        </button>
+      </span>
+    );
+  }
+  return (
+    <button className="btn-ghost text-xs" onClick={() => setAsking(true)} aria-label="Hapus">
+      <Trash2 size={14} />
+    </button>
+  );
 }
 
 // ---------- PRD ----------
@@ -45,37 +69,63 @@ export function DevPrd({
   for (const rv of reviews) if (!latest.has(rv.requirement_id)) latest.set(rv.requirement_id, rv);
   const meetingTitle = new Map(meetings.map((m) => [m.id, m.title]));
   const modules = Array.from(new Set(requirements.map((r) => r.module)));
+  const groups = groupByModule(requirements);
 
   return (
-    <div className="space-y-6">
-      <p className="text-sm text-neutral-500">
-        Setiap perubahan judul, deskripsi, atau modul mengembalikan status ke Draft, jadi klien perlu approve ulang.
-        Catatan teknis tidak terlihat klien dan tidak mengubah status.
-      </p>
-      {adding ? (
-        <RequirementForm slug={slug} modules={modules} onDone={() => setAdding(false)} />
-      ) : (
-        <button className="btn-primary" onClick={() => setAdding(true)}>
-          + Tambah requirement
-        </button>
-      )}
-      {groupByModule(requirements).map(([module, items]) => (
-        <section key={module}>
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-neutral-500">{module}</h2>
-          <div className="space-y-3">
-            {items.map((r) => (
-              <DevRequirement
-                key={r.id}
-                slug={slug}
-                req={r}
-                review={latest.get(r.id)}
-                modules={modules}
-                source={r.source_meeting_id ? meetingTitle.get(r.source_meeting_id) : undefined}
-              />
+    <div>
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
+        {groups.length > 1 ? (
+          <nav className="flex flex-wrap gap-2" aria-label="Lompat ke modul">
+            {groups.map(([module, items]) => (
+              <a key={module} href={`#${moduleAnchor(module)}`} className="border border-line px-3 py-1.5 text-xs text-ink-2 hover:border-ink-4 hover:text-ink">
+                {module} <span className="ml-1 font-mono text-ink-4">{items.length}</span>
+              </a>
             ))}
-          </div>
-        </section>
-      ))}
+          </nav>
+        ) : (
+          <span />
+        )}
+        {!adding && (
+          <button className="btn-primary" onClick={() => setAdding(true)}>
+            <Plus size={15} /> Tambah requirement
+          </button>
+        )}
+      </div>
+
+      {adding && (
+        <div className="mb-10">
+          <RequirementForm slug={slug} modules={modules} onDone={() => setAdding(false)} />
+        </div>
+      )}
+
+      {requirements.length === 0 && !adding && (
+        <div className="panel text-sm leading-relaxed text-ink-2">
+          Belum ada requirement. Tambahkan manual, atau simpan transkrip di tab Meetings lalu minta Claude menyusunnya.
+        </div>
+      )}
+
+      <div className="space-y-12">
+        {groups.map(([module, items]) => (
+          <section key={module} id={moduleAnchor(module)} className="scroll-mt-20">
+            <h2 className="mb-4 flex items-baseline gap-3 font-heading text-xl font-semibold">
+              <span className="font-mono text-sm font-normal text-orange">{"//"}</span>
+              {module}
+            </h2>
+            <div className="divide-y divide-line border border-line bg-surface/80">
+              {items.map((r) => (
+                <DevRequirement
+                  key={r.id}
+                  slug={slug}
+                  req={r}
+                  review={latest.get(r.id)}
+                  modules={modules}
+                  source={r.source_meeting_id ? meetingTitle.get(r.source_meeting_id) : undefined}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }
@@ -95,43 +145,46 @@ function DevRequirement({
 }) {
   const [editing, setEditing] = useState(false);
   const { pending, err, run } = useAction();
-  if (editing) return <RequirementForm slug={slug} req={req} modules={modules} onDone={() => setEditing(false)} />;
-  return (
-    <article className="card">
-      <div className="flex items-start justify-between gap-3">
-        <h3 className="font-medium">{req.title}</h3>
-        <span className={`badge shrink-0 ${STATUS_CLASS[req.status]}`}>{STATUS_LABEL[req.status]}</span>
+  if (editing) {
+    return (
+      <div className="p-4 sm:p-5">
+        <RequirementForm slug={slug} req={req} modules={modules} onDone={() => setEditing(false)} />
       </div>
-      {req.description && <p className="mt-2 whitespace-pre-wrap text-sm text-neutral-700">{req.description}</p>}
+    );
+  }
+  return (
+    <article className="p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <h3 className="min-w-0 flex-1 text-[16px] leading-snug font-semibold">{req.title}</h3>
+        <span className={`tag shrink-0 ${STATUS_CLASS[req.status]}`}>{STATUS_LABEL[req.status]}</span>
+      </div>
+      {req.description && <p className="mt-2 max-w-[68ch] text-[15px] leading-relaxed whitespace-pre-wrap text-ink-2">{req.description}</p>}
       {req.tech_notes && (
-        <div className="mt-3 rounded-lg bg-neutral-50 p-3">
-          <p className="text-xs font-semibold text-neutral-500">Catatan teknis</p>
-          <p className="mt-1 whitespace-pre-wrap font-mono text-xs text-neutral-700">{req.tech_notes}</p>
+        <div className="mt-4 border-l-2 border-blue/60 bg-bg/60 px-4 py-3">
+          <p className="label-mono text-blue">Catatan teknis</p>
+          <p className="mt-1.5 font-mono text-xs leading-relaxed whitespace-pre-wrap text-ink-2">{req.tech_notes}</p>
         </div>
       )}
       {review?.action === "revisi" && review.comment && (
-        <p className="mt-3 whitespace-pre-wrap rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
-          Revisi dari {review.reviewer_name}: {review.comment}
-        </p>
+        <div className="mt-4 border-l-2 border-orange pl-3">
+          <p className="text-sm whitespace-pre-wrap text-ink">{review.comment}</p>
+          <p className="mt-1 text-xs text-ink-4">
+            Revisi dari {review.reviewer_name}, {formatDate(review.created_at)}
+          </p>
+        </div>
       )}
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-neutral-400">
+      <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-ink-4">
         <span>
           Diubah {req.updated_by === "ai" ? "AI" : "tim"}, {formatDate(req.updated_at)}
-          {source ? ` · dari meeting "${source}"` : ""}
+          {source ? ` / dari meeting "${source}"` : ""}
         </span>
         <span className="flex-1" />
         <button className="btn-ghost text-xs" onClick={() => setEditing(true)}>
-          Edit
+          <Pencil size={13} /> Edit
         </button>
-        <button
-          className="btn-ghost text-xs text-red-600"
-          disabled={pending}
-          onClick={() => window.confirm(`Hapus "${req.title}"?`) && run(() => removeRequirement(slug, req.id))}
-        >
-          Hapus
-        </button>
+        <DeleteButton disabled={pending} onConfirm={() => run(() => removeRequirement(slug, req.id))} />
       </div>
-      {err && <p className="mt-2 text-sm text-red-600">{err}</p>}
+      {err && <p className="mt-2 text-sm text-danger">{err}</p>}
     </article>
   );
 }
@@ -154,6 +207,7 @@ function RequirementForm({
     tech_notes: req?.tech_notes ?? "",
   });
   const { pending, err, run } = useAction();
+  const resetsStatus = !!req && req.status !== "draft" && (["module", "title", "description"] as const).some((k) => v[k] !== req[k]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -170,17 +224,12 @@ function RequirementForm({
   };
 
   return (
-    <form onSubmit={submit} className="card space-y-3">
-      <div className="grid gap-3 sm:grid-cols-3">
+    <form onSubmit={submit} className="border border-line-strong bg-surface p-5 sm:p-6">
+      <p className="label-mono">{req ? "[ Edit requirement ]" : "[ Requirement baru ]"}</p>
+      <div className="mt-4 grid gap-4 sm:grid-cols-3">
         <label>
-          <span className="text-sm font-medium">Modul</span>
-          <input
-            className="input mt-1"
-            list="module-options"
-            value={v.module}
-            onChange={(e) => setV({ ...v, module: e.target.value })}
-            required
-          />
+          <span className="text-sm font-medium text-ink-2">Modul</span>
+          <input className="input mt-1.5" list="module-options" value={v.module} onChange={(e) => setV({ ...v, module: e.target.value })} required />
           <datalist id="module-options">
             {modules.map((m) => (
               <option key={m} value={m} />
@@ -188,36 +237,33 @@ function RequirementForm({
           </datalist>
         </label>
         <label className="sm:col-span-2">
-          <span className="text-sm font-medium">Judul</span>
-          <input className="input mt-1" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} required />
+          <span className="text-sm font-medium text-ink-2">Judul</span>
+          <input className="input mt-1.5" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} required />
         </label>
       </div>
-      <label className="block">
-        <span className="text-sm font-medium">Deskripsi (dilihat klien)</span>
-        <textarea
-          rows={4}
-          className="input mt-1"
-          value={v.description}
-          onChange={(e) => setV({ ...v, description: e.target.value })}
-        />
+      <label className="mt-4 block">
+        <span className="text-sm font-medium text-ink-2">Deskripsi</span>
+        <span className="ml-2 text-xs text-ink-4">dibaca klien</span>
+        <textarea rows={4} className="input mt-1.5 resize-y" value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} />
       </label>
-      <label className="block">
-        <span className="text-sm font-medium">Catatan teknis (internal)</span>
-        <textarea
-          rows={3}
-          className="input mt-1 font-mono text-xs"
-          value={v.tech_notes}
-          onChange={(e) => setV({ ...v, tech_notes: e.target.value })}
-        />
+      <label className="mt-4 block">
+        <span className="text-sm font-medium text-ink-2">Catatan teknis</span>
+        <span className="ml-2 text-xs text-ink-4">internal</span>
+        <textarea rows={3} className="input mt-1.5 resize-y font-mono text-xs" value={v.tech_notes} onChange={(e) => setV({ ...v, tech_notes: e.target.value })} />
       </label>
-      <div className="flex items-center gap-2">
+      {resetsStatus && (
+        <p className="mt-4 border-l-2 border-orange pl-3 text-xs text-ink-2">
+          Mengubah modul, judul, atau deskripsi akan mengembalikan status ke Perlu review, jadi klien perlu approve ulang.
+        </p>
+      )}
+      <div className="mt-5 flex flex-wrap items-center gap-2">
         <button className="btn-primary" disabled={pending}>
-          {pending ? "Menyimpan..." : "Simpan"}
+          {pending ? "Menyimpan..." : req ? "Simpan perubahan" : "Tambah requirement"}
         </button>
         <button type="button" className="btn-ghost" onClick={onDone}>
           Batal
         </button>
-        {err && <span className="text-sm text-red-600">{err}</span>}
+        {err && <span className="text-sm text-danger">{err}</span>}
       </div>
     </form>
   );
@@ -238,73 +284,76 @@ export function DevOnboarding({
 }) {
   const [q, setQ] = useState("");
   const { pending, err, run } = useAction();
+  const open = questions.filter((x) => !x.answer).length;
   return (
-    <div className="space-y-6">
-      <section className="card">
-        <h2 className="font-semibold">Info dasar</h2>
-        <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-          {ONBOARDING_FIELDS.map((f) => (
-            <div key={f.key}>
-              <dt className="text-xs text-neutral-500">{f.label}</dt>
-              <dd className="whitespace-pre-wrap">{onboarding[f.key] || <span className="text-neutral-300">belum diisi</span>}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <section className="card">
-        <h2 className="font-semibold">Pertanyaan untuk klien</h2>
+    <div className="space-y-12">
+      <section>
+        <div className="mb-4 flex items-baseline justify-between">
+          <h2 className="font-heading text-xl font-semibold">Pertanyaan untuk klien</h2>
+          <span className="font-mono text-xs text-ink-4">{open} belum dijawab</span>
+        </div>
         <form
-          className="mt-3 flex gap-2"
+          className="flex gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             run(() => saveQuestion(slug, { question: q }), () => setQ(""));
           }}
         >
-          <input className="input" placeholder="Tulis pertanyaan baru" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input" placeholder="Tulis pertanyaan baru untuk klien" value={q} onChange={(e) => setQ(e.target.value)} />
           <button className="btn-primary shrink-0" disabled={pending || !q.trim()}>
-            Tambah
+            <Plus size={15} /> Tambah
           </button>
         </form>
-        {err && <p className="mt-2 text-sm text-red-600">{err}</p>}
-        <ul className="mt-3 divide-y divide-neutral-100">
-          {questions.map((item) => (
-            <li key={item.id} className="flex items-start justify-between gap-3 py-3 text-sm">
-              <div>
-                <p className="font-medium">{item.question}</p>
-                {item.answer ? (
-                  <p className="mt-1 whitespace-pre-wrap text-neutral-700">
-                    {item.answer} <span className="text-xs text-neutral-400">({item.answered_by})</span>
-                  </p>
-                ) : (
-                  <p className="mt-1 text-xs text-amber-700">Belum dijawab</p>
-                )}
-              </div>
-              <button
-                className="btn-ghost text-xs text-red-600"
-                onClick={() => window.confirm("Hapus pertanyaan ini?") && run(() => removeQuestion(slug, item.id))}
-              >
-                Hapus
-              </button>
-            </li>
-          ))}
-        </ul>
+        {err && <p className="mt-2 text-sm text-danger">{err}</p>}
+        {questions.length > 0 && (
+          <ul className="mt-4 divide-y divide-line border border-line bg-surface/80">
+            {questions.map((item) => (
+              <li key={item.id} className="flex items-start justify-between gap-3 p-5">
+                <div className="min-w-0">
+                  <p className="text-[15px] font-medium">{item.question}</p>
+                  {item.answer ? (
+                    <p className="mt-1.5 text-sm whitespace-pre-wrap text-ink-2">
+                      {item.answer} <span className="text-xs text-ink-4">/ {item.answered_by}</span>
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-xs text-orange">Belum dijawab</p>
+                  )}
+                </div>
+                <DeleteButton disabled={pending} onConfirm={() => run(() => removeQuestion(slug, item.id))} />
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
-      <section className="card">
-        <h2 className="font-semibold">Dokumen dari klien</h2>
+      <section>
+        <h2 className="mb-4 font-heading text-xl font-semibold">Info dasar</h2>
+        <dl className="grid gap-px border border-line bg-line sm:grid-cols-2">
+          {ONBOARDING_FIELDS.map((f) => (
+            <div key={f.key} className={`bg-surface px-5 py-4 ${f.long ? "sm:col-span-2" : ""}`}>
+              <dt className="text-xs text-ink-4">{f.label}</dt>
+              <dd className="mt-1 text-sm whitespace-pre-wrap text-ink">{onboarding[f.key] || <span className="text-ink-4">Belum diisi</span>}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section>
+        <h2 className="mb-4 font-heading text-xl font-semibold">Dokumen dari klien</h2>
         {documents.length === 0 ? (
-          <p className="mt-2 text-sm text-neutral-500">Belum ada dokumen.</p>
+          <p className="panel text-sm text-ink-3">Klien belum upload dokumen.</p>
         ) : (
-          <ul className="mt-3 divide-y divide-neutral-100 text-sm">
+          <ul className="divide-y divide-line border border-line bg-surface/80">
             {documents.map((d) => (
-              <li key={d.id} className="flex justify-between py-2">
-                <a className="underline" href={`/api/documents/${d.id}?slug=${encodeURIComponent(slug)}`}>
-                  {d.name}
+              <li key={d.id}>
+                <a className="flex items-center gap-3 px-5 py-3.5 text-sm hover:bg-surface-2" href={`/api/documents/${d.id}?slug=${encodeURIComponent(slug)}`}>
+                  <FileText size={16} className="shrink-0 text-ink-4" />
+                  <span className="min-w-0 flex-1 truncate">{d.name}</span>
+                  <span className="shrink-0 text-xs text-ink-4">
+                    {d.uploaded_by ? `${d.uploaded_by}, ` : ""}
+                    {formatDate(d.created_at)}
+                  </span>
                 </a>
-                <span className="text-xs text-neutral-400">
-                  {d.uploaded_by}, {formatDate(d.created_at)}
-                </span>
               </li>
             ))}
           </ul>
@@ -323,65 +372,67 @@ export function DevMeetings({ slug, meetings }: { slug: string; meetings: Meetin
   const { pending, err, run } = useAction();
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-12">
       <form
-        className="card space-y-3"
+        className="border border-line-strong bg-surface p-5 sm:p-6"
         onSubmit={(e) => {
           e.preventDefault();
           run(() => saveMeeting(slug, v), () => setV({ title: "", meeting_date: today, transcript: "" }));
         }}
       >
-        <h2 className="font-semibold">Tambah meeting</h2>
-        <p className="text-sm text-neutral-500">
-          Setelah disimpan, minta Claude: &quot;baca meeting terbaru di workspace ini lalu update PRD, pertanyaan, dan
-          onboarding&quot;.
-        </p>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <input
-            className="input sm:col-span-2"
-            placeholder="Judul, misal Kickoff dengan direksi"
-            value={v.title}
-            onChange={(e) => setV({ ...v, title: e.target.value })}
-            required
-          />
-          <input
-            type="date"
-            className="input"
-            value={v.meeting_date}
-            onChange={(e) => setV({ ...v, meeting_date: e.target.value })}
-          />
+        <p className="label-mono">[ Meeting baru ]</p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <label className="sm:col-span-2">
+            <span className="text-sm font-medium text-ink-2">Judul</span>
+            <input className="input mt-1.5" placeholder="misal Kickoff dengan direksi" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} required />
+          </label>
+          <label>
+            <span className="text-sm font-medium text-ink-2">Tanggal</span>
+            <input type="date" className="input mt-1.5 [color-scheme:dark]" value={v.meeting_date} onChange={(e) => setV({ ...v, meeting_date: e.target.value })} />
+          </label>
         </div>
-        <textarea
-          rows={8}
-          className="input font-mono text-xs"
-          placeholder="Paste transkrip atau notes meeting"
-          value={v.transcript}
-          onChange={(e) => setV({ ...v, transcript: e.target.value })}
-          required
-        />
-        <div className="flex items-center gap-2">
+        <label className="mt-4 block">
+          <span className="text-sm font-medium text-ink-2">Transkrip atau notes</span>
+          <textarea rows={10} className="input mt-1.5 resize-y font-mono text-xs leading-relaxed" value={v.transcript} onChange={(e) => setV({ ...v, transcript: e.target.value })} required />
+        </label>
+        <div className="mt-5 flex flex-wrap items-center gap-3">
           <button className="btn-primary" disabled={pending}>
             {pending ? "Menyimpan..." : "Simpan meeting"}
           </button>
-          {err && <span className="text-sm text-red-600">{err}</span>}
+          {err && <span className="text-sm text-danger">{err}</span>}
         </div>
+        <p className="mt-4 text-xs leading-relaxed text-ink-4">
+          Setelah disimpan, minta Claude: &quot;baca meeting terbaru di workspace ini lalu update PRD, pertanyaan, dan onboarding&quot;.
+        </p>
       </form>
 
-      <ul className="space-y-3">
-        {meetings.map((m) => (
-          <li key={m.id} className="card">
-            <button className="flex w-full items-center justify-between text-left" onClick={() => setOpen(open === m.id ? null : m.id)}>
-              <span className="font-medium">{m.title}</span>
-              <span className="text-xs text-neutral-500">{formatDate(m.meeting_date)}</span>
-            </button>
-            {open === m.id && (
-              <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-neutral-50 p-3 text-xs">
-                {m.transcript}
-              </pre>
-            )}
-          </li>
-        ))}
-      </ul>
+      <section>
+        <h2 className="mb-4 font-heading text-xl font-semibold">Riwayat meeting</h2>
+        {meetings.length === 0 ? (
+          <p className="panel text-sm text-ink-3">Belum ada meeting tersimpan.</p>
+        ) : (
+          <ul className="divide-y divide-line border border-line bg-surface/80">
+            {meetings.map((m) => (
+              <li key={m.id}>
+                <button
+                  className="flex w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-surface-2"
+                  onClick={() => setOpen(open === m.id ? null : m.id)}
+                  aria-expanded={open === m.id}
+                >
+                  <span className="w-24 shrink-0 font-mono text-xs text-ink-4">{formatDate(m.meeting_date)}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium">{m.title}</span>
+                  <ChevronDown size={16} className={`shrink-0 text-ink-4 transition-transform ${open === m.id ? "rotate-180" : ""}`} />
+                </button>
+                {open === m.id && (
+                  <pre className="max-h-[420px] overflow-auto border-t border-line bg-bg/60 px-5 py-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-ink-2">
+                    {m.transcript}
+                  </pre>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

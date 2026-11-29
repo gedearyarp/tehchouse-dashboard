@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { UserRound } from "lucide-react";
 
 export type Reviewer = { name: string; title: string };
 
@@ -30,7 +31,7 @@ function save(r: Reviewer | null) {
     if (r) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(r));
     else window.localStorage.removeItem(STORAGE_KEY);
   } catch {
-    // localStorage bisa tidak tersedia, identitas tetap dipakai di memori
+    // localStorage tidak tersedia: identitas tetap dipakai selama halaman terbuka
   }
 }
 
@@ -53,11 +54,18 @@ export function ReviewerProvider({ children }: { children: React.ReactNode }) {
     });
   }, [reviewer]);
 
-  const close = (r: Reviewer | null) => {
+  const close = useCallback((r: Reviewer | null) => {
     setOpen(false);
     resolver.current?.(r);
     resolver.current = null;
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, close]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,22 +85,30 @@ export function ReviewerProvider({ children }: { children: React.ReactNode }) {
     <ReviewerContext.Provider value={{ reviewer, ensureReviewer, clearReviewer }}>
       {children}
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <form onSubmit={submit} className="w-full max-w-sm rounded-xl bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-semibold">Sebelum lanjut</h2>
-            <p className="mt-1 text-sm text-neutral-600">
-              Nama dan jabatan kamu dicatat di setiap jawaban dan persetujuan. Cukup isi sekali.
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="reviewer-title">
+          <button className="absolute inset-0 bg-black/75" onClick={() => close(null)} aria-label="Tutup" />
+          <form onSubmit={submit} className="relative w-full max-w-sm border border-line bg-surface p-6">
+            <p className="label-mono">[ Identitas ]</p>
+            <h2 id="reviewer-title" className="mt-3 font-heading text-xl font-bold">
+              Siapa yang mengisi?
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-ink-2">
+              Nama dan jabatan dicatat di setiap jawaban dan persetujuan. Cukup isi sekali di perangkat ini.
             </p>
-            <label className="mt-4 block text-sm font-medium">Nama</label>
-            <input autoFocus className="input mt-1" value={name} onChange={(e) => setName(e.target.value)} required />
-            <label className="mt-3 block text-sm font-medium">Jabatan</label>
-            <input className="input mt-1" value={title} onChange={(e) => setTitle(e.target.value)} />
-            <div className="mt-5 flex justify-end gap-2">
-              <button type="button" className="btn-ghost" onClick={() => close(null)}>
+            <label className="mt-5 block">
+              <span className="text-sm font-medium text-ink-2">Nama</span>
+              <input autoFocus className="input mt-1.5" value={name} onChange={(e) => setName(e.target.value)} required />
+            </label>
+            <label className="mt-4 block">
+              <span className="text-sm font-medium text-ink-2">Jabatan</span>
+              <input className="input mt-1.5" placeholder="misal Direktur Operasional" value={title} onChange={(e) => setTitle(e.target.value)} />
+            </label>
+            <div className="mt-6 flex justify-end gap-2">
+              <button type="button" className="btn-secondary" onClick={() => close(null)}>
                 Batal
               </button>
-              <button type="submit" className="btn-primary">
-                Simpan
+              <button type="submit" className="btn-primary" disabled={!name.trim()}>
+                Lanjutkan
               </button>
             </div>
           </form>
@@ -109,14 +125,26 @@ export function useReviewer() {
 }
 
 export function ReviewerBadge() {
-  const { reviewer, clearReviewer } = useReviewer();
-  if (!reviewer) return null;
-  return (
-    <span className="no-print text-xs text-neutral-500">
-      Masuk sebagai <span className="font-medium text-neutral-800">{reviewer.name}</span>{" "}
-      <button className="underline hover:text-neutral-800" onClick={clearReviewer}>
-        ganti
+  const { reviewer, clearReviewer, ensureReviewer } = useReviewer();
+  if (!reviewer) {
+    return (
+      <button className="inline-flex items-center gap-2 text-xs text-ink-3 transition-colors hover:text-ink" onClick={() => ensureReviewer()}>
+        <UserRound size={14} /> Isi nama kamu
       </button>
-    </span>
+    );
+  }
+  return (
+    <div className="flex items-start gap-3">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center border border-line-strong font-mono text-xs text-ink-2">
+        {reviewer.name.slice(0, 1).toUpperCase()}
+      </div>
+      <div className="min-w-0 text-xs">
+        <p className="truncate font-medium text-ink">{reviewer.name}</p>
+        {reviewer.title && <p className="truncate text-ink-3">{reviewer.title}</p>}
+        <button className="mt-1 text-ink-4 underline-offset-2 transition-colors hover:text-ink hover:underline" onClick={clearReviewer}>
+          Bukan kamu? Ganti
+        </button>
+      </div>
+    </div>
   );
 }
