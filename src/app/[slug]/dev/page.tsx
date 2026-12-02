@@ -8,6 +8,8 @@ import { Kanban } from "@/components/dev/Kanban";
 import { WeeklyReports } from "@/components/dev/WeeklyReports";
 import { currentWeekStart } from "@/components/client/weeks";
 import { TabPanel, TabsProvider } from "@/components/Tabs";
+import { LogoutButton } from "@/components/LogoutButton";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +61,10 @@ export default async function DevPage({
   const footer = (
     <div className="space-y-3">
       <DevLink href={`/${slug}`} />
-      <p className="font-mono text-[11px] break-all text-ink-4">slug: {slug}</p>
+      <Link href="/" className="block text-xs text-ink-3 transition-colors hover:text-ink">
+        All clients
+      </Link>
+      <LogoutButton />
     </div>
   );
 

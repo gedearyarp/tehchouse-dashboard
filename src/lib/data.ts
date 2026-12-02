@@ -600,6 +600,9 @@ export interface TeamMemberInput {
   role?: string | null;
   email?: string | null;
   phone?: string | null;
+  nik?: string | null;
+  address?: string | null;
+  bank_account?: string | null;
   active?: boolean;
 }
 
@@ -609,7 +612,7 @@ export async function upsertTeamMember(input: TeamMemberInput): Promise<TeamMemb
     if (!input.name.trim()) throw new UserError("Name is required");
     patch.name = input.name.trim();
   }
-  for (const k of ["role", "email", "phone"] as const) if (input[k] !== undefined) patch[k] = input[k]?.trim() || null;
+  for (const k of ["role", "email", "phone", "nik", "address", "bank_account"] as const) if (input[k] !== undefined) patch[k] = input[k]?.trim() || null;
   if (input.active !== undefined) patch.active = input.active;
   if (input.id) {
     const m = check(await db().from("dash_team_members").update(patch).eq("id", input.id).select().single()) as TeamMember;

@@ -2,6 +2,7 @@ import { getStudioOverview } from "@/lib/data";
 import { baseUrl } from "@/lib/constants";
 import { Shell, PageHeader, type NavItem } from "@/components/Shell";
 import { TabPanel, TabsProvider } from "@/components/Tabs";
+import { LogoutButton } from "@/components/LogoutButton";
 import { ClientsPanel } from "@/components/hq/ClientsPanel";
 import { WorkloadPanel } from "@/components/hq/WorkloadPanel";
 import { TeamPanel } from "@/components/hq/TeamPanel";
@@ -38,7 +39,7 @@ export default async function StudioHome({ searchParams }: { searchParams: Promi
         mode="studio"
         items={items}
         active={tab}
-        footer={<p className="text-xs leading-relaxed text-ink-4">Internal page. Anyone with this URL can see it, so don&apos;t share it outside the team.</p>}
+        footer={<LogoutButton />}
       >
         <TabPanel tab="clients">
           <PageHeader

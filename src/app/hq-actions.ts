@@ -3,11 +3,13 @@
 import { revalidatePath } from "next/cache";
 import * as data from "@/lib/data";
 import { baseUrl } from "@/lib/constants";
+import { requireStudio } from "@/lib/studio-session";
 
 type Result<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 
 async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
   try {
+    await requireStudio();
     const result = await fn();
     revalidatePath("/");
     return { ok: true, data: result };

@@ -111,6 +111,9 @@ export interface TeamMember {
   role: string | null;
   email: string | null;
   phone: string | null;
+  nik: string | null;
+  address: string | null;
+  bank_account: string | null;
   active: boolean;
   created_at: string;
 }

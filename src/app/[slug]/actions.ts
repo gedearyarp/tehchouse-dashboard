@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import * as data from "@/lib/data";
+import { requireStudio } from "@/lib/studio-session";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 
@@ -20,16 +21,26 @@ async function run<T>(slug: string, fn: () => Promise<T>): Promise<ActionResult<
 
 type Reviewer = { name: string; title?: string | null };
 
+/** Team-only actions: the client page posts to the same route, so the password is checked here too. */
+async function team<T>(slug: string, fn: () => Promise<T>): Promise<ActionResult<T>> {
+  try {
+    await requireStudio();
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Not signed in" };
+  }
+  return run(slug, fn);
+}
+
 // ---------- Klien ----------
 
 export async function saveOnboarding(slug: string, fields: Record<string, string>) {
-  return run(slug, async () => {
+  return team(slug, async () => {
     await data.updateOnboarding(slug, fields);
   });
 }
 
 export async function answerQuestion(slug: string, id: string, answer: string, reviewer: Reviewer) {
-  return run(slug, async () => {
+  return team(slug, async () => {
     if (!reviewer.name?.trim()) throw new data.UserError("Enter your name before answering");
     await data.upsertQuestion(slug, { id, answer, answered_by: reviewer.name });
   });
@@ -50,37 +61,37 @@ export async function signOff(slug: string, reviewer: Reviewer) {
 }
 
 export async function getUploadUrl(slug: string, filename: string) {
-  return run(slug, () => data.createUploadUrl(slug, filename));
+  return team(slug, () => data.createUploadUrl(slug, filename));
 }
 
 export async function registerDocument(slug: string, name: string, path: string, uploadedBy?: string) {
-  return run(slug, () => data.registerDocument(slug, { name, path, uploaded_by: uploadedBy }));
+  return team(slug, () => data.registerDocument(slug, { name, path, uploaded_by: uploadedBy }));
 }
 
 // ---------- Tim (/dev) ----------
 
 export async function saveRequirement(slug: string, input: data.RequirementInput) {
-  return run(slug, async () => {
+  return team(slug, async () => {
     await data.upsertRequirement(slug, input, "tim");
   });
 }
 
 export async function removeRequirement(slug: string, id: string) {
-  return run(slug, () => data.deleteRequirement(slug, id));
+  return team(slug, () => data.deleteRequirement(slug, id));
 }
 
 export async function saveQuestion(slug: string, input: data.QuestionInput) {
-  return run(slug, async () => {
+  return team(slug, async () => {
     await data.upsertQuestion(slug, input);
   });
 }
 
 export async function removeQuestion(slug: string, id: string) {
-  return run(slug, () => data.deleteQuestion(slug, id));
+  return team(slug, () => data.deleteQuestion(slug, id));
 }
 
 export async function saveMeeting(slug: string, input: { title: string; transcript: string; meeting_date?: string }) {
-  return run(slug, async () => {
+  return team(slug, async () => {
     await data.addMeeting(slug, input);
   });
 }
@@ -88,7 +99,7 @@ export async function saveMeeting(slug: string, input: { title: string; transcri
 // ---------- Team: client details ----------
 
 export async function saveDetails(slug: string, fields: Record<string, string>) {
-  return run(slug, async () => {
+  return team(slug, async () => {
     await data.updateOnboarding(slug, fields);
   });
 }
@@ -96,38 +107,38 @@ export async function saveDetails(slug: string, fields: Record<string, string>) 
 // ---------- Team: Kanban ----------
 
 export async function saveTask(slug: string, input: data.TaskInput) {
-  return run(slug, async () => {
+  return team(slug, async () => {
     await data.upsertTask(slug, input, "team");
   });
 }
 
 export async function moveTask(slug: string, id: string, status: data.TaskInput["status"], sortOrder: number) {
-  return run(slug, async () => {
+  return team(slug, async () => {
     await data.upsertTask(slug, { id, status, sort_order: sortOrder }, "team");
   });
 }
 
 export async function removeTask(slug: string, id: string) {
-  return run(slug, () => data.deleteTask(slug, id));
+  return team(slug, () => data.deleteTask(slug, id));
 }
 
 // ---------- Team: weekly reports ----------
 
 export async function suggestReport(slug: string, weekStart: string) {
-  return run(slug, () => data.suggestWeeklyReport(slug, weekStart));
+  return team(slug, () => data.suggestWeeklyReport(slug, weekStart));
 }
 
 export async function saveReport(slug: string, input: data.WeeklyReportInput) {
-  return run(slug, async () => {
+  return team(slug, async () => {
     const r = await data.saveWeeklyReport(slug, input, "team");
     return r.id;
   });
 }
 
 export async function publishReport(slug: string, id: string, published: boolean) {
-  return run(slug, () => data.setWeeklyReportPublished(slug, id, published));
+  return team(slug, () => data.setWeeklyReportPublished(slug, id, published));
 }
 
 export async function removeReport(slug: string, id: string) {
-  return run(slug, () => data.deleteWeeklyReport(slug, id));
+  return team(slug, () => data.deleteWeeklyReport(slug, id));
 }

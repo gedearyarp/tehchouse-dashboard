@@ -1,13 +1,25 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Pencil, Trash2, UserPlus } from "lucide-react";
+import { ChevronDown, Lock, Pencil, Trash2, UserPlus } from "lucide-react";
 import type { TeamMember } from "@/lib/types";
 import { removeTeamMember, saveTeamMember } from "@/app/hq-actions";
 import { initials } from "@/lib/initials";
 
-type Form = { name: string; role: string; email: string; phone: string };
-const empty: Form = { name: "", role: "", email: "", phone: "" };
+type Form = { name: string; role: string; email: string; phone: string; nik: string; address: string; bank_account: string };
+const empty: Form = { name: "", role: "", email: "", phone: "", nik: "", address: "", bank_account: "" };
+
+function toForm(m: TeamMember): Form {
+  return {
+    name: m.name,
+    role: m.role ?? "",
+    email: m.email ?? "",
+    phone: m.phone ?? "",
+    nik: m.nik ?? "",
+    address: m.address ?? "",
+    bank_account: m.bank_account ?? "",
+  };
+}
 
 function Fields({ v, setV, autoFocus }: { v: Form; setV: (f: Form) => void; autoFocus?: boolean }) {
   return (
@@ -27,6 +39,21 @@ function Fields({ v, setV, autoFocus }: { v: Form; setV: (f: Form) => void; auto
       <label>
         <span className="text-xs text-ink-3">WhatsApp</span>
         <input className="input mt-1" placeholder="+62 8xx" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} />
+      </label>
+      <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-ink-3 sm:col-span-2 lg:col-span-4">
+        <Lock size={12} /> Private details
+      </p>
+      <label>
+        <span className="text-xs text-ink-3">NIK</span>
+        <input inputMode="numeric" className="input mt-1 font-mono" value={v.nik} onChange={(e) => setV({ ...v, nik: e.target.value })} />
+      </label>
+      <label>
+        <span className="text-xs text-ink-3">Bank account</span>
+        <input className="input mt-1" placeholder="e.g. BCA 1234567890 a/n Name" value={v.bank_account} onChange={(e) => setV({ ...v, bank_account: e.target.value })} />
+      </label>
+      <label className="sm:col-span-2">
+        <span className="text-xs text-ink-3">Address</span>
+        <textarea rows={2} className="input mt-1 resize-y" value={v.address} onChange={(e) => setV({ ...v, address: e.target.value })} />
       </label>
     </div>
   );
@@ -96,7 +123,9 @@ export function TeamPanel({ team, openCounts }: { team: TeamMember[]; openCounts
 
 function MemberRow({ m, open }: { m: TeamMember; open: number }) {
   const [editing, setEditing] = useState(false);
-  const [v, setV] = useState<Form>({ name: m.name, role: m.role ?? "", email: m.email ?? "", phone: m.phone ?? "" });
+  const [v, setV] = useState<Form>(toForm(m));
+  const [showPrivate, setShowPrivate] = useState(false);
+  const hasPrivate = !!(m.nik || m.address || m.bank_account);
   const [asking, setAsking] = useState(false);
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
@@ -175,7 +204,23 @@ function MemberRow({ m, open }: { m: TeamMember; open: number }) {
             <button className="btn-ghost text-xs" disabled={pending} onClick={() => act(() => saveTeamMember({ id: m.id, active: !m.active }))}>
               {m.active ? "Deactivate" : "Reactivate"}
             </button>
-            <button className="btn-ghost" onClick={() => setEditing(true)} aria-label={`Edit ${m.name}`}>
+            <button
+              className="btn-ghost text-xs"
+              onClick={() => setShowPrivate(!showPrivate)}
+              aria-expanded={showPrivate}
+              disabled={!hasPrivate}
+              title={hasPrivate ? "Show NIK, address, and bank account" : "No private details yet"}
+            >
+              <Lock size={13} /> Details <ChevronDown size={13} className={`transition-transform ${showPrivate ? "rotate-180" : ""}`} />
+            </button>
+            <button
+              className="btn-ghost"
+              onClick={() => {
+                setV(toForm(m));
+                setEditing(true);
+              }}
+              aria-label={`Edit ${m.name}`}
+            >
               <Pencil size={14} />
             </button>
             <button className="btn-ghost" onClick={() => setAsking(true)} aria-label={`Delete ${m.name}`}>
@@ -184,6 +229,22 @@ function MemberRow({ m, open }: { m: TeamMember; open: number }) {
           </>
         )}
       </div>
+      {showPrivate && hasPrivate && (
+        <dl className="grid gap-px border border-line bg-line text-sm sm:col-span-3 sm:grid-cols-2">
+          <div className="bg-bg/70 px-4 py-3">
+            <dt className="text-xs text-ink-4">NIK</dt>
+            <dd className="mt-1 font-mono text-ink select-all">{m.nik || "Not set"}</dd>
+          </div>
+          <div className="bg-bg/70 px-4 py-3">
+            <dt className="text-xs text-ink-4">Bank account</dt>
+            <dd className="mt-1 text-ink select-all">{m.bank_account || "Not set"}</dd>
+          </div>
+          <div className="bg-bg/70 px-4 py-3 sm:col-span-2">
+            <dt className="text-xs text-ink-4">Address</dt>
+            <dd className="mt-1 whitespace-pre-wrap text-ink">{m.address || "Not set"}</dd>
+          </div>
+        </dl>
+      )}
       {err && <p className="text-sm text-danger sm:col-span-3">{err}</p>}
     </li>
   );
