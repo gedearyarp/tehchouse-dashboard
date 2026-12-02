@@ -11,6 +11,7 @@ import type {
   Review,
   Task,
   TaskStatus,
+  TeamMember,
   WeeklyReport,
   Workspace,
 } from "./types";
@@ -51,6 +52,10 @@ export async function createWorkspace(clientName: string, logoUrl?: string | nul
       .select()
       .single(),
   ) as Workspace;
+}
+
+export async function setWorkspaceArchived(id: string, archived: boolean): Promise<void> {
+  check(await db().from("dash_workspaces").update({ archived }).eq("id", id));
 }
 
 export async function listWorkspaces(includeArchived = false): Promise<Workspace[]> {
@@ -377,6 +382,9 @@ export interface TaskInput {
   title?: string;
   description?: string;
   status?: TaskStatus;
+  /** Team member id. Takes precedence over `assignee`. */
+  assignee_id?: string | null;
+  /** Team member name (used by AI). Resolved to a member; null clears. */
   assignee?: string | null;
   due_date?: string | null;
   requirement_id?: string | null;
@@ -399,11 +407,42 @@ async function nextSortOrder(workspaceId: string, status: TaskStatus): Promise<n
   return (last?.sort_order ?? 0) + 1;
 }
 
+/**
+ * Turns assignee_id / assignee name into the stored pair. Returns undefined when the
+ * input doesn't touch the assignee.
+ */
+async function resolveAssignee(input: TaskInput): Promise<{ assignee_id: string | null; assignee: string | null } | undefined> {
+  if (input.assignee_id !== undefined) {
+    if (!input.assignee_id) return { assignee_id: null, assignee: null };
+    const m = check(await db().from("dash_team_members").select("id, name").eq("id", input.assignee_id).maybeSingle()) as
+      | Pick<TeamMember, "id" | "name">
+      | null;
+    if (!m) throw new UserError("Team member not found");
+    return { assignee_id: m.id, assignee: m.name };
+  }
+  if (input.assignee !== undefined) {
+    const name = input.assignee?.trim();
+    if (!name) return { assignee_id: null, assignee: null };
+    const team = await listTeam();
+    const m = team.find((x) => x.name.toLowerCase() === name.toLowerCase()) ?? team.find((x) => x.name.toLowerCase().startsWith(name.toLowerCase()));
+    if (!m) {
+      throw new UserError(
+        team.length
+          ? `"${name}" is not on the team. Team members: ${team.map((x) => x.name).join(", ")}.`
+          : "No team members yet. Add them on the dashboard home page first.",
+      );
+    }
+    return { assignee_id: m.id, assignee: m.name };
+  }
+  return undefined;
+}
+
 async function insertTask(
   workspaceId: string,
   input: TaskInput & { title: string; created_by: string },
 ): Promise<Task> {
   const status = input.status ?? "todo";
+  const who = (await resolveAssignee(input)) ?? { assignee_id: null, assignee: null };
   return check(
     await db()
       .from("dash_tasks")
@@ -412,7 +451,7 @@ async function insertTask(
         title: input.title.trim(),
         description: input.description?.trim() ?? "",
         status,
-        assignee: input.assignee?.trim() || null,
+        ...who,
         due_date: input.due_date || null,
         requirement_id: input.requirement_id || null,
         sort_order: input.sort_order ?? (await nextSortOrder(workspaceId, status)),
@@ -447,7 +486,8 @@ export async function upsertTask(slug: string, input: TaskInput, actor: "ai" | "
     patch.title = input.title.trim();
   }
   if (input.description !== undefined) patch.description = input.description.trim();
-  if (input.assignee !== undefined) patch.assignee = input.assignee?.trim() || null;
+  const who = await resolveAssignee(input);
+  if (who) Object.assign(patch, who);
   if (input.due_date !== undefined) patch.due_date = input.due_date || null;
   if (input.requirement_id !== undefined) patch.requirement_id = input.requirement_id || null;
   if (input.sort_order !== undefined) patch.sort_order = input.sort_order;
@@ -544,4 +584,104 @@ export async function setWeeklyReportPublished(slug: string, id: string, publish
 export async function deleteWeeklyReport(slug: string, id: string): Promise<void> {
   const ws = await requireWorkspace(slug);
   check(await db().from("dash_weekly_reports").delete().eq("id", id).eq("workspace_id", ws.id));
+}
+
+// ---------- Team ----------
+
+export async function listTeam(includeInactive = false): Promise<TeamMember[]> {
+  let q = db().from("dash_team_members").select("*").order("name");
+  if (!includeInactive) q = q.eq("active", true);
+  return check(await q) as TeamMember[];
+}
+
+export interface TeamMemberInput {
+  id?: string;
+  name?: string;
+  role?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  active?: boolean;
+}
+
+export async function upsertTeamMember(input: TeamMemberInput): Promise<TeamMember> {
+  const patch: Record<string, unknown> = {};
+  if (input.name !== undefined) {
+    if (!input.name.trim()) throw new UserError("Name is required");
+    patch.name = input.name.trim();
+  }
+  for (const k of ["role", "email", "phone"] as const) if (input[k] !== undefined) patch[k] = input[k]?.trim() || null;
+  if (input.active !== undefined) patch.active = input.active;
+  if (input.id) {
+    const m = check(await db().from("dash_team_members").update(patch).eq("id", input.id).select().single()) as TeamMember;
+    // Keep the display name on tasks in sync after a rename.
+    if (patch.name) check(await db().from("dash_tasks").update({ assignee: m.name }).eq("assignee_id", m.id));
+    return m;
+  }
+  if (!patch.name) throw new UserError("Name is required");
+  return check(await db().from("dash_team_members").insert(patch).select().single()) as TeamMember;
+}
+
+export async function deleteTeamMember(id: string): Promise<void> {
+  check(await db().from("dash_tasks").update({ assignee: null }).eq("assignee_id", id));
+  check(await db().from("dash_team_members").delete().eq("id", id));
+}
+
+// ---------- Studio overview (home page) ----------
+
+export interface ClientSummary {
+  workspace: Workspace;
+  requirements: { total: number; confirmed: number; draft: number; revisi: number };
+  tasks: { total: number; done: number; overdue: number };
+  thisWeekReport: "published" | "draft" | null;
+}
+
+export interface WorkloadTask extends Task {
+  client_name: string;
+  slug: string;
+}
+
+export async function getStudioOverview(weekStart: string): Promise<{
+  clients: ClientSummary[];
+  team: TeamMember[];
+  openTasks: WorkloadTask[];
+}> {
+  const [workspaces, reqs, tasks, reports, team] = await Promise.all([
+    db().from("dash_workspaces").select("*").order("created_at", { ascending: false }).then(check),
+    db().from("dash_requirements").select("workspace_id, status").then(check),
+    db().from("dash_tasks").select("*").then(check),
+    db().from("dash_weekly_reports").select("workspace_id, status").eq("week_start", weekStart).then(check),
+    listTeam(true),
+  ]);
+  const today = new Date().toISOString().slice(0, 10);
+  const wsList = workspaces as Workspace[];
+  const byId = new Map(wsList.map((w) => [w.id, w]));
+  const reqRows = reqs as { workspace_id: string; status: string }[];
+  const taskRows = tasks as Task[];
+  const reportRows = reports as { workspace_id: string; status: "published" | "draft" }[];
+
+  const clients = wsList.map((w) => {
+    const r = reqRows.filter((x) => x.workspace_id === w.id);
+    const t = taskRows.filter((x) => x.workspace_id === w.id);
+    return {
+      workspace: w,
+      requirements: {
+        total: r.length,
+        confirmed: r.filter((x) => x.status === "confirmed").length,
+        draft: r.filter((x) => x.status === "draft").length,
+        revisi: r.filter((x) => x.status === "revisi").length,
+      },
+      tasks: {
+        total: t.length,
+        done: t.filter((x) => x.status === "done").length,
+        overdue: t.filter((x) => x.status !== "done" && x.due_date && x.due_date < today).length,
+      },
+      thisWeekReport: reportRows.find((x) => x.workspace_id === w.id)?.status ?? null,
+    };
+  });
+
+  const openTasks = taskRows
+    .filter((t) => t.status !== "done" && byId.get(t.workspace_id) && !byId.get(t.workspace_id)!.archived)
+    .map((t) => ({ ...t, client_name: byId.get(t.workspace_id)!.client_name, slug: byId.get(t.workspace_id)!.slug }));
+
+  return { clients, team: team, openTasks };
 }

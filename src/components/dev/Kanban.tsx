@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { CalendarDays, Link2, Plus, Trash2, X } from "lucide-react";
 import { TASK_COLUMNS } from "@/lib/constants";
-import type { Requirement, Task, TaskStatus } from "@/lib/types";
+import type { Requirement, Task, TaskStatus, TeamMember } from "@/lib/types";
 import { moveTask, removeTask, saveTask } from "@/app/[slug]/actions";
 import { formatDate } from "@/components/client/format";
 
@@ -18,7 +19,19 @@ function isOverdue(t: Task) {
   return t.due_date < new Date().toISOString().slice(0, 10);
 }
 
-export function Kanban({ slug, tasks, requirements }: { slug: string; tasks: Task[]; requirements: ReqLite[] }) {
+type MemberLite = Pick<TeamMember, "id" | "name" | "role" | "active">;
+
+export function Kanban({
+  slug,
+  tasks,
+  requirements,
+  team,
+}: {
+  slug: string;
+  tasks: Task[];
+  requirements: ReqLite[];
+  team: MemberLite[];
+}) {
   const [local, setLocal] = useState(tasks);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overCol, setOverCol] = useState<TaskStatus | null>(null);
@@ -167,6 +180,7 @@ export function Kanban({ slug, tasks, requirements }: { slug: string; tasks: Tas
         <TaskEditor
           task={editing}
           requirements={requirements}
+          team={team}
           onClose={() => setEditing(null)}
           onSubmit={(patch) => {
             const before = local;
@@ -252,11 +266,13 @@ function QuickAdd({ slug, status }: { slug: string; status: TaskStatus }) {
 function TaskEditor({
   task,
   requirements,
+  team,
   onClose,
   onSubmit,
 }: {
   task: Task;
   requirements: ReqLite[];
+  team: MemberLite[];
   onClose: () => void;
   /** Applied to the board right away and saved in the background; null deletes the card. */
   onSubmit: (patch: Partial<Task> | null) => void;
@@ -265,7 +281,7 @@ function TaskEditor({
     title: task.title,
     description: task.description,
     status: task.status,
-    assignee: task.assignee ?? "",
+    assignee_id: task.assignee_id ?? "",
     due_date: task.due_date ?? "",
     requirement_id: task.requirement_id ?? "",
   });
@@ -290,7 +306,8 @@ function TaskEditor({
             title: v.title.trim(),
             description: v.description,
             status: v.status,
-            assignee: v.assignee.trim() || null,
+            assignee_id: v.assignee_id || null,
+            assignee: team.find((m) => m.id === v.assignee_id)?.name ?? null,
             due_date: v.due_date || null,
             requirement_id: v.requirement_id || null,
           };
@@ -326,7 +343,30 @@ function TaskEditor({
           </div>
           <label className="block">
             <span className="text-sm font-medium text-ink-2">Assignee</span>
-            <input className="input mt-1.5" placeholder="Name" value={v.assignee} onChange={(e) => setV({ ...v, assignee: e.target.value })} />
+            <select className="input mt-1.5" value={v.assignee_id} onChange={(e) => setV({ ...v, assignee_id: e.target.value })}>
+              <option value="">Unassigned</option>
+              {team
+                .filter((m) => m.active || m.id === task.assignee_id)
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                    {m.role ? ` (${m.role})` : ""}
+                    {m.active ? "" : " (inactive)"}
+                  </option>
+                ))}
+            </select>
+            {team.length === 0 && (
+              <span className="mt-1.5 block text-xs text-ink-4">
+                No team members yet.{" "}
+                <Link href="/?tab=team" className="underline underline-offset-2 hover:text-ink">
+                  Add them on the home page
+                </Link>
+                .
+              </span>
+            )}
+            {!task.assignee_id && task.assignee && (
+              <span className="mt-1.5 block text-xs text-ink-4">Previously assigned to &quot;{task.assignee}&quot;, who isn&apos;t on the team list.</span>
+            )}
           </label>
           <label className="block">
             <span className="text-sm font-medium text-ink-2">Linked requirement</span>

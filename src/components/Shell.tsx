@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useTabs } from "./Tabs";
-import { ClipboardList, FileCheck2, LayoutGrid, Menu, MessagesSquare, Newspaper, SquareKanban, X, ExternalLink } from "lucide-react";
+import { Building2, ChartBar, ClipboardList, FileCheck2, LayoutGrid, Menu, MessagesSquare, Newspaper, SquareKanban, Users, X, ExternalLink } from "lucide-react";
 
 const ICONS = {
   overview: LayoutGrid,
@@ -14,6 +14,9 @@ const ICONS = {
   kanban: SquareKanban,
   reports: Newspaper,
   meetings: MessagesSquare,
+  clients: Building2,
+  workload: ChartBar,
+  team: Users,
 } as const;
 
 export type NavItem = {
@@ -38,7 +41,7 @@ export function Shell({
   /** Tabs that use the wide content column (e.g. Kanban). */
   wideTabs?: string[];
   clientName: string;
-  mode: "client" | "dev";
+  mode: "client" | "dev" | "studio";
   items: NavItem[];
   active: string;
   footer?: React.ReactNode;
@@ -64,7 +67,7 @@ export function Shell({
     <div className="flex h-full flex-col">
       <div className="border-b border-line px-6 py-6">
         <img src="/logo.svg" alt="TehcHouse" className="h-[22px] w-auto" />
-        <p className="label-mono mt-6">{mode === "dev" ? "[ Dev workspace ]" : "[ Client workspace ]"}</p>
+        <p className="label-mono mt-6">{mode === "dev" ? "[ Dev workspace ]" : mode === "studio" ? "[ Studio ]" : "[ Client workspace ]"}</p>
         <p className="mt-2 font-heading text-lg leading-snug font-semibold text-ink">{clientName}</p>
       </div>
 

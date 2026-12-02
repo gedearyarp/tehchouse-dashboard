@@ -77,7 +77,9 @@ export interface Task {
   title: string;
   description: string;
   status: TaskStatus;
+  /** Display name, kept in sync with the team member. */
   assignee: string | null;
+  assignee_id: string | null;
   due_date: string | null;
   requirement_id: string | null;
   sort_order: number;
@@ -101,4 +103,14 @@ export interface WeeklyReport {
   updated_by: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface TeamMember {
+  id: string;
+  name: string;
+  role: string | null;
+  email: string | null;
+  phone: string | null;
+  active: boolean;
+  created_at: string;
 }

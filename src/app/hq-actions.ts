@@ -1,0 +1,40 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import * as data from "@/lib/data";
+import { baseUrl } from "@/lib/constants";
+
+type Result<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
+
+async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
+  try {
+    const result = await fn();
+    revalidatePath("/");
+    return { ok: true, data: result };
+  } catch (e) {
+    if (e instanceof data.UserError) return { ok: false, error: e.message };
+    console.error(e);
+    return { ok: false, error: "Something went wrong. Please try again." };
+  }
+}
+
+export async function createClientWorkspace(clientName: string) {
+  return run(async () => {
+    const ws = await data.createWorkspace(clientName);
+    return { slug: ws.slug, clientUrl: `${baseUrl()}/${ws.slug}`, devUrl: `${baseUrl()}/${ws.slug}/dev` };
+  });
+}
+
+export async function archiveClientWorkspace(id: string, archived: boolean) {
+  return run(() => data.setWorkspaceArchived(id, archived));
+}
+
+export async function saveTeamMember(input: data.TeamMemberInput) {
+  return run(async () => {
+    await data.upsertTeamMember(input);
+  });
+}
+
+export async function removeTeamMember(id: string) {
+  return run(() => data.deleteTeamMember(id));
+}

@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getWorkspace, getWorkspaceBundle } from "@/lib/data";
+import { getWorkspace, getWorkspaceBundle, listTeam } from "@/lib/data";
 import { DETAIL_FIELDS } from "@/lib/constants";
 import { Shell, PageHeader, DevLink, type NavItem } from "@/components/Shell";
 import { DevMeetings, DevPrd } from "@/components/dev/DevPanels";
@@ -29,7 +29,7 @@ export default async function DevPage({
 }) {
   const { slug } = await params;
   const { tab: tabParam } = await searchParams;
-  const bundle = await getWorkspaceBundle(slug, { includeMeetings: true });
+  const [bundle, team] = await Promise.all([getWorkspaceBundle(slug, { includeMeetings: true }), listTeam(true)]);
   if (!bundle) notFound();
   const { workspace, requirements, reviews, questions, documents, meetings, tasks, weeklyReports } = bundle;
   const tab: Tab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : "prd";
@@ -88,7 +88,9 @@ export default async function DevPage({
             title="Build board"
             description={tasks.length ? `${tasksDone} of ${tasks.length} tasks done. Client change requests land in To do automatically.` : "Add tasks, or ask Claude to break a module into tasks."}
           />
-          <Kanban slug={slug} tasks={tasks} requirements={requirements.map((r) => ({ id: r.id, title: r.title, module: r.module }))} />
+          <Kanban slug={slug} tasks={tasks} requirements={requirements.map((r) => ({ id: r.id, title: r.title, module: r.module }))}
+            team={team.map((m) => ({ id: m.id, name: m.name, role: m.role, active: m.active }))}
+          />
         </TabPanel>
         <TabPanel tab="reports">
           <PageHeader

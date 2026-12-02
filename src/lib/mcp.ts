@@ -12,7 +12,7 @@ const INSTRUCTIONS = `TehcHouse client dashboard. One workspace per client.
 - Requirement descriptions are read by the client: plain business language, short. Put technical detail in tech_notes.
 - Before adding a requirement, check get_workspace to avoid duplicates; update existing items by id.
 - Client details (update_onboarding): fields marked public are shown to the client; keep internal notes in the private fields.
-- Kanban (upsert_task): break requirements into concrete build tasks linked by requirement_id. Statuses: todo, in_progress, done.
+- Kanban (upsert_task): break requirements into concrete build tasks linked by requirement_id. Statuses: todo, in_progress, done. Assign tasks by team member name; call list_team to see who is on the team.
 - Weekly reports (draft_weekly_report): write drafts only; the team reviews and publishes them. Use short bullet lines starting with "- ". Base "done" and "in_progress" on the board.`;
 
 function ok(value: unknown) {
@@ -232,7 +232,7 @@ export function buildMcpServer(): McpServer {
         title: z.string().optional(),
         description: z.string().optional(),
         status: z.enum(["todo", "in_progress", "done"]).optional(),
-        assignee: z.string().optional(),
+        assignee: z.string().optional().describe("Team member name from list_team. Empty string unassigns."),
         due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("YYYY-MM-DD"),
         requirement_id: z.string().uuid().optional(),
       },
@@ -241,6 +241,24 @@ export function buildMcpServer(): McpServer {
       safe(async () => {
         const t = await data.upsertTask(slug, input, "ai");
         return { id: t.id, title: t.title, status: t.status };
+      }),
+  );
+
+  server.registerTool(
+    "list_team",
+    {
+      title: "List team members",
+      description: "TehcHouse team members who can be assigned Kanban tasks, with their open task count across all clients.",
+      inputSchema: {},
+    },
+    () =>
+      safe(async () => {
+        const [team, overview] = await Promise.all([data.listTeam(), data.getStudioOverview(data.weekStartOf())]);
+        return team.map((m) => ({
+          name: m.name,
+          role: m.role,
+          open_tasks: overview.openTasks.filter((t) => t.assignee_id === m.id).length,
+        }));
       }),
   );
 
