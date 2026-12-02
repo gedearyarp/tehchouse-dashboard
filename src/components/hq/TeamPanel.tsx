@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Pencil, Trash2, UserPlus } from "lucide-react";
 import type { TeamMember } from "@/lib/types";
 import { removeTeamMember, saveTeamMember } from "@/app/hq-actions";
+import { initials } from "@/lib/initials";
 
 type Form = { name: string; role: string; email: string; phone: string };
 const empty: Form = { name: "", role: "", email: "", phone: "" };
@@ -134,13 +135,13 @@ function MemberRow({ m, open }: { m: TeamMember; open: number }) {
   }
 
   return (
-    <li className="grid items-center gap-x-6 gap-y-2 p-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto]">
+    <li className="grid items-center gap-x-6 gap-y-2 p-5 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto]">
       <div className="flex min-w-0 items-center gap-3">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center border border-line-strong font-mono text-xs text-ink-2">
-          {m.name.slice(0, 2).toUpperCase()}
+          {initials(m.name)}
         </span>
         <div className="min-w-0">
-          <p className={`truncate font-medium ${m.active ? "text-ink" : "text-ink-3"}`}>{m.name}</p>
+          <p className={`font-medium leading-snug ${m.active ? "text-ink" : "text-ink-3"}`}>{m.name}</p>
           <p className="truncate text-xs text-ink-4">{m.role || "No role set"}</p>
         </div>
       </div>

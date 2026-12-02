@@ -7,6 +7,7 @@ import { TASK_COLUMNS } from "@/lib/constants";
 import type { Requirement, Task, TaskStatus, TeamMember } from "@/lib/types";
 import { moveTask, removeTask, saveTask } from "@/app/[slug]/actions";
 import { formatDate } from "@/components/client/format";
+import { initials } from "@/lib/initials";
 
 type ReqLite = Pick<Requirement, "id" | "title" | "module">;
 
@@ -157,7 +158,7 @@ export function Kanban({
                                 title={t.assignee}
                                 className="flex h-6 min-w-6 items-center justify-center border border-line-strong px-1 font-mono text-[11px] text-ink-2"
                               >
-                                {t.assignee.slice(0, 2).toUpperCase()}
+                                {initials(t.assignee)}
                               </span>
                             )}
                           </div>
