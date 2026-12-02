@@ -143,87 +143,93 @@ function ClientRow({ c, origin }: { c: ClientSummary; origin: string }) {
     });
 
   return (
-    <li className="grid gap-x-6 gap-y-4 p-5 sm:p-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-center">
-      <div className="min-w-0">
-        <a href={`/${w.slug}/dev`} className="font-heading text-[17px] font-semibold text-ink hover:text-orange">
-          {w.client_name}
-        </a>
-        <p className="mt-1 text-xs text-ink-4">
-          Created {formatDate(w.created_at)}
-          {w.signoff ? ` / PRD signed off ${formatDate(w.signoff.at)}` : ""}
-        </p>
-        {!w.archived && (
-          <p className="mt-2 text-xs">
-            {c.thisWeekReport === "published" ? (
-              <span className="text-blue">This week&apos;s report published</span>
-            ) : c.thisWeekReport === "draft" ? (
-              <span className="text-orange">This week&apos;s report is still a draft</span>
-            ) : (
-              <span className="text-ink-3">No report this week yet</span>
+    <li className="p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1 basis-64">
+          <a href={`/${w.slug}/dev`} className="font-heading text-[17px] font-semibold text-ink hover:text-orange">
+            {w.client_name}
+          </a>
+          <p className="mt-1 text-xs text-ink-4">
+            Created {formatDate(w.created_at)}
+            {w.signoff ? ` / PRD signed off ${formatDate(w.signoff.at)}` : ""}
+            {!w.archived && (
+              <>
+                {" / "}
+                {c.thisWeekReport === "published" ? (
+                  <span className="text-blue">This week&apos;s report published</span>
+                ) : c.thisWeekReport === "draft" ? (
+                  <span className="text-orange">This week&apos;s report is still a draft</span>
+                ) : (
+                  <span>No report this week yet</span>
+                )}
+              </>
             )}
           </p>
-        )}
-      </div>
-
-      <div>
-        <div className="flex items-baseline justify-between text-xs">
-          <span className="text-ink-3">Requirements</span>
-          <span className="font-mono text-ink-2">
-            {r.confirmed}/{r.total}
-          </span>
         </div>
-        <div className="mt-2">
-          <Bar value={r.confirmed} total={r.total} tone="bg-blue" />
-        </div>
-        <p className="mt-2 text-xs text-ink-4">
-          {r.total === 0 ? "None yet" : [r.draft && `${r.draft} awaiting client`, r.revisi && `${r.revisi} change request${r.revisi > 1 ? "s" : ""}`].filter(Boolean).join(" / ") || "All confirmed"}
-        </p>
-      </div>
-
-      <div>
-        <div className="flex items-baseline justify-between text-xs">
-          <span className="text-ink-3">Tasks</span>
-          <span className="font-mono text-ink-2">
-            {t.done}/{t.total}
-          </span>
-        </div>
-        <div className="mt-2">
-          <Bar value={t.done} total={t.total} tone="bg-orange" />
-        </div>
-        <p className={`mt-2 text-xs ${t.overdue ? "text-danger" : "text-ink-4"}`}>
-          {t.total === 0 ? "None yet" : t.overdue ? `${t.overdue} overdue` : "Nothing overdue"}
-        </p>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-1 lg:justify-end">
-        <a href={`/${w.slug}/dev`} className="btn-secondary px-3 py-1.5 text-xs">
-          Open
-        </a>
-        <a href={`/${w.slug}`} target="_blank" rel="noreferrer" className="btn-ghost text-xs" title="Client page">
-          <ExternalLink size={13} /> Client
-        </a>
-        <CopyButton text={`${origin}/${w.slug}`} label="Link" />
-        {asking ? (
-          <span className="inline-flex items-center gap-1 text-xs">
-            <span className="text-ink-3">Archive?</span>
-            <button className="btn-ghost text-danger" disabled={pending} onClick={() => archive(true)}>
-              Yes
+        <div className="flex flex-wrap items-center gap-1">
+          <a href={`/${w.slug}/dev`} className="btn-secondary px-3 py-1.5 text-xs">
+            Open
+          </a>
+          <a href={`/${w.slug}`} target="_blank" rel="noreferrer" className="btn-ghost text-xs" title="Client page">
+            <ExternalLink size={13} /> Client
+          </a>
+          <CopyButton text={`${origin}/${w.slug}`} label="Link" />
+          {asking ? (
+            <span className="inline-flex items-center gap-1 text-xs">
+              <span className="text-ink-3">Archive?</span>
+              <button className="btn-ghost text-danger" disabled={pending} onClick={() => archive(true)}>
+                Yes
+              </button>
+              <button className="btn-ghost" onClick={() => setAsking(false)}>
+                No
+              </button>
+            </span>
+          ) : w.archived ? (
+            <button className="btn-ghost text-xs" disabled={pending} onClick={() => archive(false)}>
+              <ArchiveRestore size={13} /> Restore
             </button>
-            <button className="btn-ghost" onClick={() => setAsking(false)}>
-              No
+          ) : (
+            <button className="btn-ghost" onClick={() => setAsking(true)} aria-label={`Archive ${w.client_name}`} title="Archive">
+              <Archive size={14} />
             </button>
-          </span>
-        ) : w.archived ? (
-          <button className="btn-ghost text-xs" disabled={pending} onClick={() => archive(false)}>
-            <ArchiveRestore size={13} /> Restore
-          </button>
-        ) : (
-          <button className="btn-ghost" onClick={() => setAsking(true)} aria-label={`Archive ${w.client_name}`} title="Archive">
-            <Archive size={14} />
-          </button>
-        )}
+          )}
+        </div>
       </div>
-      {err && <p className="text-sm text-danger lg:col-span-4">{err}</p>}
+
+      <div className="mt-5 grid gap-6 sm:grid-cols-2">
+        <div>
+          <div className="flex items-baseline justify-between text-xs">
+            <span className="text-ink-3">Requirements confirmed</span>
+            <span className="font-mono text-ink-2">
+              {r.confirmed}/{r.total}
+            </span>
+          </div>
+          <div className="mt-2">
+            <Bar value={r.confirmed} total={r.total} tone="bg-blue" />
+          </div>
+          <p className={`mt-2 text-xs ${r.revisi ? "text-orange" : "text-ink-4"}`}>
+            {r.total === 0
+              ? "None yet"
+              : [r.draft && `${r.draft} awaiting client`, r.revisi && `${r.revisi} change request${r.revisi > 1 ? "s" : ""}`].filter(Boolean).join(" / ") ||
+                "All confirmed"}
+          </p>
+        </div>
+        <div>
+          <div className="flex items-baseline justify-between text-xs">
+            <span className="text-ink-3">Tasks done</span>
+            <span className="font-mono text-ink-2">
+              {t.done}/{t.total}
+            </span>
+          </div>
+          <div className="mt-2">
+            <Bar value={t.done} total={t.total} tone="bg-orange" />
+          </div>
+          <p className={`mt-2 text-xs ${t.overdue ? "text-danger" : "text-ink-4"}`}>
+            {t.total === 0 ? "None yet" : t.overdue ? `${t.overdue} overdue` : "Nothing overdue"}
+          </p>
+        </div>
+      </div>
+      {err && <p className="mt-3 text-sm text-danger">{err}</p>}
     </li>
   );
 }
