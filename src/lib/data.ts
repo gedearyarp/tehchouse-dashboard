@@ -1,8 +1,10 @@
 import "server-only";
 import { cache } from "react";
-import { customAlphabet } from "nanoid";
 import { db, DOCUMENTS_BUCKET } from "./supabase";
 import { ONBOARDING_FIELDS } from "./constants";
+import { isMemberColor, nextMemberColor } from "./colors";
+import { suggestSlug } from "./slug";
+import { MIN_WORKSPACE_PASSWORD, hashPassword } from "./workspace-auth";
 import type {
   DocumentRow,
   Meeting,
@@ -19,20 +21,28 @@ import type {
 /** Error yang aman ditampilkan ke user atau ke AI. */
 export class UserError extends Error {}
 
-const randomPart = customAlphabet("abcdefghijkmnpqrstuvwxyz23456789", 8);
+
+const RESERVED_SLUGS = new Set(["login", "api", "dev", "_next", "favicon.ico", "robots.txt", "logo.svg"]);
 
 export function makeSlug(clientName: string): string {
-  const base = clientName
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^a-z0-9\s-]/g, "")
-    .replace(/\b(pt|cv|tbk|indonesia)\b/g, "")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .join("-");
-  return `${base || "klien"}-${randomPart()}`;
+  return suggestSlug(clientName);
+}
+
+export function validateSlug(slug: string): string {
+  const s = slug.trim().toLowerCase();
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(s) || s.length < 2 || s.length > 48) {
+    throw new UserError("Link must be 2-48 characters: lowercase letters, numbers, and single dashes, e.g. jiss-sejahtera");
+  }
+  if (RESERVED_SLUGS.has(s)) throw new UserError(`"${s}" is reserved, pick another link`);
+  return s;
+}
+
+/** Adds -2, -3, ... when the slug is already taken. */
+async function uniqueSlug(base: string, exceptId?: string): Promise<string> {
+  const rows = check(await db().from("dash_workspaces").select("id, slug").like("slug", `${base}%`)) as { id: string; slug: string }[];
+  const taken = new Set(rows.filter((r) => r.id !== exceptId).map((r) => r.slug));
+  if (!taken.has(base)) return base;
+  for (let i = 2; ; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
 }
 
 function check<T>(res: { data: T; error: { message: string } | null }): T {
@@ -42,16 +52,49 @@ function check<T>(res: { data: T; error: { message: string } | null }): T {
 
 // ---------- Workspaces ----------
 
-export async function createWorkspace(clientName: string, logoUrl?: string | null): Promise<Workspace> {
+export async function createWorkspace(
+  clientName: string,
+  logoUrl?: string | null,
+  opts: { slug?: string | null; password?: string | null } = {},
+): Promise<Workspace> {
   const name = clientName.trim();
   if (!name) throw new UserError("Client name is required");
+  let slug: string;
+  if (opts.slug?.trim()) {
+    slug = validateSlug(opts.slug);
+    const clash = check(await db().from("dash_workspaces").select("id").eq("slug", slug).maybeSingle());
+    if (clash) throw new UserError(`The link "${slug}" is already used by another client`);
+  } else {
+    slug = await uniqueSlug(validateSlug(makeSlug(name)));
+  }
+  const pw = await passwordFields(opts.password);
   return check(
     await db()
       .from("dash_workspaces")
-      .insert({ slug: makeSlug(name), client_name: name, logo_url: logoUrl ?? null })
+      .insert({ slug, client_name: name, logo_url: logoUrl ?? null, ...(pw ?? {}) })
       .select()
       .single(),
   ) as Workspace;
+}
+
+async function passwordFields(password: string | null | undefined) {
+  if (!password) return null;
+  if (password.length < MIN_WORKSPACE_PASSWORD) throw new UserError(`Password must be at least ${MIN_WORKSPACE_PASSWORD} characters`);
+  return { password_hash: await hashPassword(password), password_updated_at: new Date().toISOString() };
+}
+
+/** Sets or clears the client password. Changing it signs out everyone using the old one. */
+export async function setWorkspacePassword(id: string, password: string | null): Promise<void> {
+  const fields = (await passwordFields(password)) ?? { password_hash: null, password_updated_at: null };
+  check(await db().from("dash_workspaces").update(fields).eq("id", id));
+}
+
+export async function setWorkspaceSlug(id: string, slug: string): Promise<string> {
+  const s = validateSlug(slug);
+  const clash = check(await db().from("dash_workspaces").select("id").eq("slug", s).neq("id", id).maybeSingle());
+  if (clash) throw new UserError(`The link "${s}" is already used by another client`);
+  check(await db().from("dash_workspaces").update({ slug: s }).eq("id", id));
+  return s;
 }
 
 export async function setWorkspaceArchived(id: string, archived: boolean): Promise<void> {
@@ -391,7 +434,7 @@ export interface TaskInput {
   sort_order?: number;
 }
 
-const TASK_STATUSES: TaskStatus[] = ["todo", "in_progress", "done"];
+const TASK_STATUSES: TaskStatus[] = ["backlog", "todo", "in_progress", "done"];
 
 async function nextSortOrder(workspaceId: string, status: TaskStatus): Promise<number> {
   const last = check(
@@ -465,7 +508,7 @@ async function insertTask(
 
 export async function upsertTask(slug: string, input: TaskInput, actor: "ai" | "team"): Promise<Task> {
   const ws = await requireWorkspace(slug);
-  if (input.status && !TASK_STATUSES.includes(input.status)) throw new UserError("status must be todo, in_progress, or done");
+  if (input.status && !TASK_STATUSES.includes(input.status)) throw new UserError("status must be backlog, todo, in_progress, or done");
   if (input.requirement_id) {
     const r = check(
       await db().from("dash_requirements").select("id").eq("id", input.requirement_id).eq("workspace_id", ws.id).maybeSingle(),
@@ -603,6 +646,7 @@ export interface TeamMemberInput {
   nik?: string | null;
   address?: string | null;
   bank_account?: string | null;
+  color?: string | null;
   active?: boolean;
 }
 
@@ -614,6 +658,10 @@ export async function upsertTeamMember(input: TeamMemberInput): Promise<TeamMemb
   }
   for (const k of ["role", "email", "phone", "nik", "address", "bank_account"] as const) if (input[k] !== undefined) patch[k] = input[k]?.trim() || null;
   if (input.active !== undefined) patch.active = input.active;
+  if (input.color !== undefined) {
+    if (input.color && !isMemberColor(input.color)) throw new UserError("Invalid color");
+    patch.color = input.color || null;
+  }
   if (input.id) {
     const m = check(await db().from("dash_team_members").update(patch).eq("id", input.id).select().single()) as TeamMember;
     // Keep the display name on tasks in sync after a rename.
@@ -621,6 +669,10 @@ export async function upsertTeamMember(input: TeamMemberInput): Promise<TeamMemb
     return m;
   }
   if (!patch.name) throw new UserError("Name is required");
+  if (!patch.color) {
+    const used = check(await db().from("dash_team_members").select("color").eq("active", true)) as { color: string | null }[];
+    patch.color = nextMemberColor(used.map((x) => x.color));
+  }
   return check(await db().from("dash_team_members").insert(patch).select().single()) as TeamMember;
 }
 
@@ -632,7 +684,9 @@ export async function deleteTeamMember(id: string): Promise<void> {
 // ---------- Studio overview (home page) ----------
 
 export interface ClientSummary {
+  /** password_hash is always null here; use hasPassword. */
   workspace: Workspace;
+  hasPassword: boolean;
   requirements: { total: number; confirmed: number; draft: number; revisi: number };
   tasks: { total: number; done: number; overdue: number };
   thisWeekReport: "published" | "draft" | null;
@@ -666,7 +720,8 @@ export async function getStudioOverview(weekStart: string): Promise<{
     const r = reqRows.filter((x) => x.workspace_id === w.id);
     const t = taskRows.filter((x) => x.workspace_id === w.id);
     return {
-      workspace: w,
+      workspace: { ...w, password_hash: null },
+      hasPassword: !!w.password_hash,
       requirements: {
         total: r.length,
         confirmed: r.filter((x) => x.status === "confirmed").length,

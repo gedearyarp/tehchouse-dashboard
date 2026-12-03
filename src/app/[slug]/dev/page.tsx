@@ -94,7 +94,7 @@ export default async function DevPage({
             description={tasks.length ? `${tasksDone} of ${tasks.length} tasks done. Client change requests land in To do automatically.` : "Add tasks, or ask Claude to break a module into tasks."}
           />
           <Kanban slug={slug} tasks={tasks} requirements={requirements.map((r) => ({ id: r.id, title: r.title, module: r.module }))}
-            team={team.map((m) => ({ id: m.id, name: m.name, role: m.role, active: m.active }))}
+            team={team.map((m) => ({ id: m.id, name: m.name, role: m.role, active: m.active, color: m.color }))}
           />
         </TabPanel>
         <TabPanel tab="reports">

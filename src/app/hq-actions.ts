@@ -20,11 +20,19 @@ async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
   }
 }
 
-export async function createClientWorkspace(clientName: string) {
+export async function createClientWorkspace(clientName: string, slug?: string, password?: string) {
   return run(async () => {
-    const ws = await data.createWorkspace(clientName);
-    return { slug: ws.slug, clientUrl: `${baseUrl()}/${ws.slug}`, devUrl: `${baseUrl()}/${ws.slug}/dev` };
+    const ws = await data.createWorkspace(clientName, null, { slug, password });
+    return { slug: ws.slug, clientUrl: `${baseUrl()}/${ws.slug}`, devUrl: `${baseUrl()}/${ws.slug}/dev`, hasPassword: !!ws.password_hash };
   });
+}
+
+export async function setClientPassword(id: string, password: string | null) {
+  return run(() => data.setWorkspacePassword(id, password));
+}
+
+export async function setClientSlug(id: string, slug: string) {
+  return run(() => data.setWorkspaceSlug(id, slug));
 }
 
 export async function archiveClientWorkspace(id: string, archived: boolean) {

@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Archive, ArchiveRestore, Check, ChevronDown, Copy, ExternalLink, Plus } from "lucide-react";
+import { Archive, ArchiveRestore, Check, ChevronDown, Copy, ExternalLink, Eye, EyeOff, KeyRound, Plus, Wand2 } from "lucide-react";
 import type { ClientSummary } from "@/lib/data";
-import { archiveClientWorkspace, createClientWorkspace } from "@/app/hq-actions";
+import { archiveClientWorkspace, createClientWorkspace, setClientPassword, setClientSlug } from "@/app/hq-actions";
+import { generatePassword, suggestSlug } from "@/lib/slug";
 import { formatDate } from "@/components/client/format";
 
 function Bar({ value, total, tone }: { value: number; total: number; tone: string }) {
@@ -72,53 +73,130 @@ export function ClientsPanel({ clients, origin }: { clients: ClientSummary[]; or
   );
 }
 
+function PasswordInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="flex gap-2">
+      <div className="relative min-w-0 flex-1">
+        <input
+          type={show ? "text" : "password"}
+          autoComplete="new-password"
+          className="input pr-10 font-mono"
+          placeholder={placeholder ?? "At least 6 characters"}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <button
+          type="button"
+          className="absolute inset-y-0 right-0 px-3 text-ink-4 hover:text-ink"
+          onClick={() => setShow(!show)}
+          aria-label={show ? "Hide password" : "Show password"}
+        >
+          {show ? <EyeOff size={15} /> : <Eye size={15} />}
+        </button>
+      </div>
+      <button
+        type="button"
+        className="btn-secondary shrink-0 px-3"
+        onClick={() => {
+          onChange(generatePassword());
+          setShow(true);
+        }}
+      >
+        <Wand2 size={14} /> Generate
+      </button>
+    </div>
+  );
+}
+
 function CreateClient({ origin }: { origin: string }) {
   const [name, setName] = useState("");
-  const [created, setCreated] = useState<{ name: string; clientUrl: string; devUrl: string } | null>(null);
+  const [slug, setSlug] = useState("");
+  const [slugEdited, setSlugEdited] = useState(false);
+  const [password, setPassword] = useState("");
+  const [created, setCreated] = useState<{ name: string; clientUrl: string; devUrl: string; password: string } | null>(null);
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
+  const shownSlug = slugEdited ? slug : name.trim() ? suggestSlug(name) : "";
+  const host = origin.replace(/^https?:\/\//, "");
 
   return (
     <div>
       <form
-        className="flex flex-wrap gap-2"
+        className="border border-line-strong bg-surface p-5 sm:p-6"
         onSubmit={(e) => {
           e.preventDefault();
           start(async () => {
-            const res = await createClientWorkspace(name);
+            const res = await createClientWorkspace(name, shownSlug, password || undefined);
             if (res.ok && res.data) {
-              setCreated({ name: name.trim(), clientUrl: `${origin}/${res.data.slug}`, devUrl: `${origin}/${res.data.slug}/dev` });
+              setCreated({ name: name.trim(), clientUrl: `${origin}/${res.data.slug}`, devUrl: `${origin}/${res.data.slug}/dev`, password });
               setName("");
+              setSlug("");
+              setSlugEdited(false);
+              setPassword("");
               setErr(null);
             } else if (!res.ok) setErr(res.error);
           });
         }}
       >
-        <input
-          className="input min-w-0 flex-1 basis-64"
-          placeholder="New client name, e.g. PT Contoh Sejahtera"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <button className="btn-primary shrink-0" disabled={pending || !name.trim()}>
-          <Plus size={15} /> {pending ? "Creating..." : "Create workspace"}
-        </button>
+        <p className="label-mono">[ New client workspace ]</p>
+        <div className="mt-4 grid gap-4 lg:grid-cols-3">
+          <label>
+            <span className="text-xs text-ink-3">Client name</span>
+            <input className="input mt-1" placeholder="e.g. PT Contoh Sejahtera" value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label>
+            <span className="text-xs text-ink-3">Link</span>
+            <div className="mt-1 flex items-center border border-line bg-bg focus-within:border-orange">
+              <span className="shrink-0 pl-3 font-mono text-xs text-ink-4">{host}/</span>
+              <input
+                className="min-w-0 flex-1 bg-transparent py-2.5 pr-3 font-mono text-sm text-ink outline-none"
+                placeholder="client-name"
+                value={shownSlug}
+                onChange={(e) => {
+                  setSlugEdited(true);
+                  setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""));
+                }}
+              />
+            </div>
+          </label>
+          <label>
+            <span className="text-xs text-ink-3">Client password</span>
+            <div className="mt-1">
+              <PasswordInput value={password} onChange={setPassword} />
+            </div>
+          </label>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button className="btn-primary" disabled={pending || !name.trim()}>
+            <Plus size={15} /> {pending ? "Creating..." : "Create workspace"}
+          </button>
+          {err ? (
+            <span className="text-sm text-danger">{err}</span>
+          ) : (
+            !password && name.trim() && <span className="text-xs text-ink-4">Without a password, the client can&apos;t open their page yet. You can set it later.</span>
+          )}
+        </div>
       </form>
-      {err && <p className="mt-2 text-sm text-danger">{err}</p>}
       {created && (
         <div className="mt-4 border border-blue/40 bg-blue/5 p-4 text-sm">
           <p className="font-medium text-ink">Workspace for {created.name} is ready.</p>
           <div className="mt-3 space-y-2">
             {[
-              { label: "Client link", url: created.clientUrl, note: "send this to the client" },
-              { label: "Dev link", url: created.devUrl, note: "team only" },
+              { label: "Client link", value: created.clientUrl, note: "send this to the client", link: true },
+              ...(created.password ? [{ label: "Password", value: created.password, note: "send separately, it won't be shown again", link: false }] : []),
+              { label: "Dev link", value: created.devUrl, note: "team only", link: true },
             ].map((l) => (
               <div key={l.label} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="w-20 shrink-0 text-xs text-ink-3">{l.label}</span>
-                <a href={l.url} target="_blank" rel="noreferrer" className="min-w-0 truncate font-mono text-xs text-ink underline-offset-2 hover:underline">
-                  {l.url}
-                </a>
-                <CopyButton text={l.url} label="Copy" />
+                {l.link ? (
+                  <a href={l.value} target="_blank" rel="noreferrer" className="min-w-0 truncate font-mono text-xs text-ink underline-offset-2 hover:underline">
+                    {l.value}
+                  </a>
+                ) : (
+                  <span className="font-mono text-xs text-ink select-all">{l.value}</span>
+                )}
+                <CopyButton text={l.value} label="Copy" />
                 <span className="text-xs text-ink-4">{l.note}</span>
               </div>
             ))}
@@ -129,9 +207,97 @@ function CreateClient({ origin }: { origin: string }) {
   );
 }
 
+function AccessSettings({ c, origin, onDone }: { c: ClientSummary; origin: string; onDone: () => void }) {
+  const w = c.workspace;
+  const [slug, setSlug] = useState(w.slug);
+  const [password, setPassword] = useState("");
+  const [savedPassword, setSavedPassword] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  const host = origin.replace(/^https?:\/\//, "");
+
+  const act = (fn: () => Promise<{ ok: boolean; error?: string }>, okText: string, after?: () => void) =>
+    start(async () => {
+      const res = await fn();
+      if (res.ok) {
+        setMsg({ tone: "ok", text: okText });
+        after?.();
+      } else setMsg({ tone: "err", text: res.error ?? "Something went wrong" });
+    });
+
+  return (
+    <div className="mt-5 grid gap-5 border border-line bg-bg/60 p-4 sm:p-5 lg:grid-cols-2">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          act(() => setClientSlug(w.id, slug), "Link updated. Old links stop working.");
+        }}
+      >
+        <span className="text-xs text-ink-3">Client link</span>
+        <div className="mt-1 flex gap-2">
+          <div className="flex min-w-0 flex-1 items-center border border-line bg-bg focus-within:border-orange">
+            <span className="shrink-0 pl-3 font-mono text-xs text-ink-4">{host}/</span>
+            <input
+              className="min-w-0 flex-1 bg-transparent py-2.5 pr-3 font-mono text-sm text-ink outline-none"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
+            />
+          </div>
+          <button className="btn-secondary shrink-0" disabled={pending || slug === w.slug || !slug}>
+            Save
+          </button>
+        </div>
+        <p className="mt-1.5 text-xs text-ink-4">Changing the link breaks the old one.</p>
+      </form>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const pw = password;
+          act(() => setClientPassword(w.id, pw), "Password saved. Anyone using the old one is signed out.", () => {
+            setSavedPassword(pw);
+            setPassword("");
+          });
+        }}
+      >
+        <span className="text-xs text-ink-3">{c.hasPassword ? "New client password" : "Client password"}</span>
+        <div className="mt-1 flex gap-2">
+          <div className="min-w-0 flex-1">
+            <PasswordInput value={password} onChange={setPassword} />
+          </div>
+          <button className="btn-primary shrink-0" disabled={pending || password.length < 6}>
+            Save
+          </button>
+        </div>
+        <p className="mt-1.5 text-xs text-ink-4">
+          {c.hasPassword && w.password_updated_at
+            ? `Current password set ${formatDate(w.password_updated_at)}. It can't be viewed, only replaced.`
+            : "No password yet, so the client can't open their page."}
+        </p>
+      </form>
+      {(msg || savedPassword) && (
+        <div className="flex flex-wrap items-center gap-3 text-sm lg:col-span-2">
+          {msg && <span className={msg.tone === "err" ? "text-danger" : "text-ink-2"}>{msg.text}</span>}
+          {savedPassword && msg?.tone === "ok" && (
+            <>
+              <span className="font-mono text-xs text-ink select-all">{savedPassword}</span>
+              <CopyButton text={`${origin}/${slug}\nPassword: ${savedPassword}`} label="Copy link + password" />
+            </>
+          )}
+        </div>
+      )}
+      <div className="lg:col-span-2">
+        <button className="btn-ghost -ml-2.5 text-xs" onClick={onDone}>
+          Close
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function ClientRow({ c, origin }: { c: ClientSummary; origin: string }) {
   const { workspace: w, requirements: r, tasks: t } = c;
   const [asking, setAsking] = useState(false);
+  const [settings, setSettings] = useState(false);
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
 
@@ -152,6 +318,7 @@ function ClientRow({ c, origin }: { c: ClientSummary; origin: string }) {
           <p className="mt-1 text-xs text-ink-4">
             Created {formatDate(w.created_at)}
             {w.signoff ? ` / PRD signed off ${formatDate(w.signoff.at)}` : ""}
+            {!w.archived && !c.hasPassword && <span className="text-orange"> / No client password yet</span>}
             {!w.archived && (
               <>
                 {" / "}
@@ -174,6 +341,13 @@ function ClientRow({ c, origin }: { c: ClientSummary; origin: string }) {
             <ExternalLink size={13} /> Client
           </a>
           <CopyButton text={`${origin}/${w.slug}`} label="Link" />
+          <button
+            className={`btn-ghost text-xs ${!c.hasPassword && !w.archived ? "text-orange" : ""}`}
+            onClick={() => setSettings(!settings)}
+            aria-expanded={settings}
+          >
+            <KeyRound size={13} /> {c.hasPassword ? "Access" : "Set password"}
+          </button>
           {asking ? (
             <span className="inline-flex items-center gap-1 text-xs">
               <span className="text-ink-3">Archive?</span>
@@ -195,6 +369,8 @@ function ClientRow({ c, origin }: { c: ClientSummary; origin: string }) {
           )}
         </div>
       </div>
+
+      {settings && <AccessSettings c={c} origin={origin} onDone={() => setSettings(false)} />}
 
       <div className="mt-5 grid gap-6 sm:grid-cols-2">
         <div>

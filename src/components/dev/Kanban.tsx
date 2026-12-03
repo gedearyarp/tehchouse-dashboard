@@ -7,7 +7,7 @@ import { TASK_COLUMNS } from "@/lib/constants";
 import type { Requirement, Task, TaskStatus, TeamMember } from "@/lib/types";
 import { moveTask, removeTask, saveTask } from "@/app/[slug]/actions";
 import { formatDate } from "@/components/client/format";
-import { initials } from "@/lib/initials";
+import { MemberBadge } from "@/components/MemberBadge";
 
 type ReqLite = Pick<Requirement, "id" | "title" | "module">;
 
@@ -20,7 +20,7 @@ function isOverdue(t: Task) {
   return t.due_date < new Date().toISOString().slice(0, 10);
 }
 
-type MemberLite = Pick<TeamMember, "id" | "name" | "role" | "active">;
+type MemberLite = Pick<TeamMember, "id" | "name" | "role" | "active" | "color">;
 
 export function Kanban({
   slug,
@@ -43,6 +43,7 @@ export function Kanban({
   useEffect(() => setLocal(tasks), [tasks]);
 
   const reqById = useMemo(() => new Map(requirements.map((r) => [r.id, r])), [requirements]);
+  const memberById = useMemo(() => new Map(team.map((m) => [m.id, m])), [team]);
   const byColumn = (status: TaskStatus) => sortTasks(local.filter((t) => t.status === status));
 
   const move = (id: string, status: TaskStatus, beforeId: string | null) => {
@@ -72,14 +73,14 @@ export function Kanban({
   return (
     <div>
       {err && <p className="mb-4 text-sm text-danger">{err}</p>}
-      <div className="-mx-5 flex snap-x gap-4 overflow-x-auto px-5 pb-4 sm:mx-0 sm:px-0 lg:grid lg:grid-cols-3 lg:overflow-visible">
+      <div className="-mx-5 flex snap-x gap-4 overflow-x-auto px-5 pb-4 sm:mx-0 sm:px-0 xl:grid xl:grid-cols-4 xl:overflow-visible">
         {TASK_COLUMNS.map((col) => {
           const items = byColumn(col.key);
           return (
             <section
               key={col.key}
               aria-label={col.label}
-              className={`flex w-[82vw] max-w-[360px] shrink-0 snap-start flex-col border bg-surface/70 transition-colors sm:w-[320px] lg:w-auto lg:max-w-none ${
+              className={`flex w-[82vw] max-w-[360px] shrink-0 snap-start flex-col border bg-surface/70 transition-colors sm:w-[300px] xl:w-auto xl:max-w-none ${
                 overCol === col.key ? "border-orange/60" : "border-line"
               }`}
               onDragOver={(e) => {
@@ -100,7 +101,7 @@ export function Kanban({
               <header className="flex items-center justify-between border-b border-line px-4 py-3">
                 <h2 className="flex items-center gap-2 text-sm font-semibold">
                   <span
-                    className={`h-2 w-2 ${col.key === "done" ? "bg-blue" : col.key === "in_progress" ? "bg-orange" : "bg-ink-4"}`}
+                    className={`h-2 w-2 ${col.key === "done" ? "bg-blue" : col.key === "in_progress" ? "bg-orange" : col.key === "todo" ? "bg-ink-2" : "bg-ink-4"}`}
                     aria-hidden="true"
                   />
                   {col.label}
@@ -133,6 +134,7 @@ export function Kanban({
                     >
                       <button
                         className="w-full cursor-grab border border-line bg-bg/80 p-3 text-left transition-colors hover:border-line-strong active:cursor-grabbing"
+                        style={t.assignee_id && memberById.get(t.assignee_id)?.color ? { borderLeft: `3px solid ${memberById.get(t.assignee_id)!.color}` } : undefined}
                         onClick={() => setEditing(t)}
                       >
                         <p className={`text-sm leading-snug ${t.status === "done" ? "text-ink-3" : "text-ink"}`}>{t.title}</p>
@@ -153,14 +155,7 @@ export function Kanban({
                               </span>
                             )}
                             <span className="flex-1" />
-                            {t.assignee && (
-                              <span
-                                title={t.assignee}
-                                className="flex h-6 min-w-6 items-center justify-center border border-line-strong px-1 font-mono text-[11px] text-ink-2"
-                              >
-                                {initials(t.assignee)}
-                              </span>
-                            )}
+                            {t.assignee && <MemberBadge name={t.assignee} color={t.assignee_id ? memberById.get(t.assignee_id)?.color : null} />}
                           </div>
                         )}
                       </button>

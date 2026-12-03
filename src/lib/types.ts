@@ -14,6 +14,9 @@ export interface Workspace {
   logo_url: string | null;
   onboarding: Record<string, string>;
   signoff: Signoff | null;
+  /** scrypt hash of the client password. Never send to the browser. */
+  password_hash: string | null;
+  password_updated_at: string | null;
   archived: boolean;
   created_at: string;
 }
@@ -69,7 +72,7 @@ export interface Meeting {
   created_at: string;
 }
 
-export type TaskStatus = "todo" | "in_progress" | "done";
+export type TaskStatus = "backlog" | "todo" | "in_progress" | "done";
 
 export interface Task {
   id: string;
@@ -114,6 +117,7 @@ export interface TeamMember {
   nik: string | null;
   address: string | null;
   bank_account: string | null;
+  color: string | null;
   active: boolean;
   created_at: string;
 }

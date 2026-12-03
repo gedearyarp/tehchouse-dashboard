@@ -2,8 +2,9 @@ import { CalendarDays } from "lucide-react";
 import type { TeamMember } from "@/lib/types";
 import type { WorkloadTask } from "@/lib/data";
 import { formatDate } from "@/components/client/format";
+import { MemberBadge } from "@/components/MemberBadge";
 
-type Group = { key: string; name: string; role: string | null; tasks: WorkloadTask[] };
+type Group = { key: string; name: string; role: string | null; color: string | null; tasks: WorkloadTask[] };
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -12,9 +13,9 @@ export function WorkloadPanel({ team, tasks }: { team: TeamMember[]; tasks: Work
   const isOverdue = (x: WorkloadTask) => !!x.due_date && x.due_date < t;
   const groups: Group[] = team
     .filter((m) => m.active)
-    .map((m) => ({ key: m.id, name: m.name, role: m.role, tasks: tasks.filter((x) => x.assignee_id === m.id) }));
+    .map((m) => ({ key: m.id, name: m.name, role: m.role, color: m.color, tasks: tasks.filter((x) => x.assignee_id === m.id) }));
   const unassigned = tasks.filter((x) => !x.assignee_id || !team.some((m) => m.id === x.assignee_id && m.active));
-  if (unassigned.length) groups.push({ key: "unassigned", name: "Unassigned", role: null, tasks: unassigned });
+  if (unassigned.length) groups.push({ key: "unassigned", name: "Unassigned", role: null, color: null, tasks: unassigned });
   groups.sort((a, b) => (a.key === "unassigned" ? 1 : b.key === "unassigned" ? -1 : b.tasks.length - a.tasks.length));
   const max = Math.max(1, ...groups.map((g) => g.tasks.length));
 
@@ -35,9 +36,12 @@ export function WorkloadPanel({ team, tasks }: { team: TeamMember[]; tasks: Work
         return (
           <details key={g.key} className="group border border-line bg-surface/80" open={g.tasks.length > 0 && g.tasks.length <= 6}>
             <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-3 p-5 sm:grid-cols-[minmax(0,220px)_minmax(0,1fr)_auto] [&::-webkit-details-marker]:hidden">
-              <div className="min-w-0">
-                <p className={`truncate font-medium ${g.key === "unassigned" ? "text-ink-3" : "text-ink"}`}>{g.name}</p>
-                {g.role && <p className="truncate text-xs text-ink-4">{g.role}</p>}
+              <div className="flex min-w-0 items-center gap-3">
+                {g.key !== "unassigned" && <MemberBadge name={g.name} color={g.color} size="md" />}
+                <div className="min-w-0">
+                  <p className={`truncate font-medium ${g.key === "unassigned" ? "text-ink-3" : "text-ink"}`}>{g.name}</p>
+                  {g.role && <p className="truncate text-xs text-ink-4">{g.role}</p>}
+                </div>
               </div>
               <div className="col-span-2 row-start-2 sm:col-span-1 sm:row-start-auto">
                 <div className="h-2 w-full bg-line" aria-hidden="true">
@@ -62,8 +66,8 @@ export function WorkloadPanel({ team, tasks }: { team: TeamMember[]; tasks: Work
                       className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-surface-2"
                     >
                       <span
-                        className={`h-2 w-2 ${x.status === "in_progress" ? "bg-orange" : "bg-ink-4"}`}
-                        title={x.status === "in_progress" ? "In progress" : "To do"}
+                        className={`h-2 w-2 ${x.status === "in_progress" ? "bg-orange" : x.status === "todo" ? "bg-ink-2" : "bg-ink-4"}`}
+                        title={x.status === "in_progress" ? "In progress" : x.status === "todo" ? "To do" : "Backlog"}
                       />
                       <span className="min-w-0">
                         <span className="block truncate text-ink">{x.title}</span>
@@ -92,7 +96,10 @@ export function WorkloadPanel({ team, tasks }: { team: TeamMember[]; tasks: Work
           <span className="h-2 w-2 bg-orange" /> In progress
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 bg-ink-4" /> To do
+          <span className="h-2 w-2 bg-ink-2" /> To do
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 bg-ink-4" /> Backlog
         </span>
         <span>Done tasks aren&apos;t counted. Archived clients are excluded.</span>
       </p>

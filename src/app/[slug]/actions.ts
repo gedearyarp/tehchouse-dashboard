@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import * as data from "@/lib/data";
 import { requireStudio } from "@/lib/studio-session";
+import { hasWorkspaceAccess } from "@/lib/workspace-auth";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 
@@ -20,6 +21,15 @@ async function run<T>(slug: string, fn: () => Promise<T>): Promise<ActionResult<
 }
 
 type Reviewer = { name: string; title?: string | null };
+
+/** Client actions: need that workspace's password (or a team session). */
+async function client<T>(slug: string, fn: () => Promise<T>): Promise<ActionResult<T>> {
+  const ws = await data.getWorkspace(slug);
+  if (!ws || !(await hasWorkspaceAccess(ws))) {
+    return { ok: false, error: "Your session has expired. Reload the page and enter the password again." };
+  }
+  return run(slug, fn);
+}
 
 /** Team-only actions: the client page posts to the same route, so the password is checked here too. */
 async function team<T>(slug: string, fn: () => Promise<T>): Promise<ActionResult<T>> {
@@ -53,11 +63,11 @@ export async function reviewRequirement(
   reviewer: Reviewer,
   comment?: string,
 ) {
-  return run(slug, () => data.reviewRequirement(slug, id, action, reviewer, comment));
+  return client(slug, () => data.reviewRequirement(slug, id, action, reviewer, comment));
 }
 
 export async function signOff(slug: string, reviewer: Reviewer) {
-  return run(slug, () => data.signOff(slug, reviewer));
+  return client(slug, () => data.signOff(slug, reviewer));
 }
 
 export async function getUploadUrl(slug: string, filename: string) {

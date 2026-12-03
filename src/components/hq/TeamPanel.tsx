@@ -4,10 +4,11 @@ import { useState, useTransition } from "react";
 import { ChevronDown, Lock, Pencil, Trash2, UserPlus } from "lucide-react";
 import type { TeamMember } from "@/lib/types";
 import { removeTeamMember, saveTeamMember } from "@/app/hq-actions";
-import { initials } from "@/lib/initials";
+import { MemberBadge } from "@/components/MemberBadge";
+import { MEMBER_COLORS } from "@/lib/colors";
 
-type Form = { name: string; role: string; email: string; phone: string; nik: string; address: string; bank_account: string };
-const empty: Form = { name: "", role: "", email: "", phone: "", nik: "", address: "", bank_account: "" };
+type Form = { name: string; role: string; email: string; phone: string; nik: string; address: string; bank_account: string; color: string };
+const empty: Form = { name: "", role: "", email: "", phone: "", nik: "", address: "", bank_account: "", color: "" };
 
 function toForm(m: TeamMember): Form {
   return {
@@ -18,6 +19,7 @@ function toForm(m: TeamMember): Form {
     nik: m.nik ?? "",
     address: m.address ?? "",
     bank_account: m.bank_account ?? "",
+    color: m.color ?? "",
   };
 }
 
@@ -40,6 +42,23 @@ function Fields({ v, setV, autoFocus }: { v: Form; setV: (f: Form) => void; auto
         <span className="text-xs text-ink-3">WhatsApp</span>
         <input className="input mt-1" placeholder="+62 8xx" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} />
       </label>
+      <fieldset className="sm:col-span-2 lg:col-span-4">
+        <legend className="text-xs text-ink-3">Color on the Kanban</legend>
+        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          {MEMBER_COLORS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => setV({ ...v, color: c })}
+              aria-label={`Color ${c}`}
+              aria-pressed={v.color.toUpperCase() === c.toUpperCase()}
+              className={`h-7 w-7 border transition-transform ${v.color.toUpperCase() === c.toUpperCase() ? "scale-110 border-ink" : "border-transparent hover:scale-105"}`}
+              style={{ backgroundColor: c }}
+            />
+          ))}
+          <span className="ml-1 text-xs text-ink-4">{v.color ? "" : "Picked automatically if left empty"}</span>
+        </div>
+      </fieldset>
       <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-ink-3 sm:col-span-2 lg:col-span-4">
         <Lock size={12} /> Private details
       </p>
@@ -166,9 +185,7 @@ function MemberRow({ m, open }: { m: TeamMember; open: number }) {
   return (
     <li className="grid items-center gap-x-6 gap-y-2 p-5 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto]">
       <div className="flex min-w-0 items-center gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center border border-line-strong font-mono text-xs text-ink-2">
-          {initials(m.name)}
-        </span>
+        <MemberBadge name={m.name} color={m.color} size="md" />
         <div className="min-w-0">
           <p className={`font-medium leading-snug ${m.active ? "text-ink" : "text-ink-3"}`}>{m.name}</p>
           <p className="truncate text-xs text-ink-4">{m.role || "No role set"}</p>

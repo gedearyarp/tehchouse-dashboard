@@ -8,6 +8,8 @@ import { PrdTab } from "@/components/client/PrdTab";
 import { UpdatesTab } from "@/components/client/UpdatesTab";
 import { PrintButton } from "@/components/client/PrintButton";
 import { TabPanel, TabsProvider } from "@/components/Tabs";
+import { WorkspaceGate } from "@/components/client/WorkspaceGate";
+import { hasWorkspaceAccess } from "@/lib/workspace-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -29,8 +31,13 @@ export default async function ClientPage({
 }) {
   const { slug } = await params;
   const { tab: tabParam } = await searchParams;
+  const ws = await getWorkspace(slug);
+  if (!ws || ws.archived) notFound();
+  if (!(await hasWorkspaceAccess(ws))) {
+    return <WorkspaceGate slug={slug} clientName={ws.client_name} open={!!ws.password_hash} />;
+  }
   const bundle = await getWorkspaceBundle(slug);
-  if (!bundle || bundle.workspace.archived) notFound();
+  if (!bundle) notFound();
   const { workspace, reviews } = bundle;
 
   // Everything passed below is sent to the browser, so only public data goes in.

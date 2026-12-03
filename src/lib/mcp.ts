@@ -12,7 +12,7 @@ const INSTRUCTIONS = `TehcHouse client dashboard. One workspace per client.
 - Requirement descriptions are read by the client: plain business language, short. Put technical detail in tech_notes.
 - Before adding a requirement, check get_workspace to avoid duplicates; update existing items by id.
 - Client details (update_onboarding): fields marked public are shown to the client; keep internal notes in the private fields.
-- Kanban (upsert_task): break requirements into concrete build tasks linked by requirement_id. Statuses: todo, in_progress, done. Assign tasks by team member name; call list_team to see who is on the team.
+- Kanban (upsert_task): break requirements into concrete build tasks linked by requirement_id. Statuses: backlog (not planned yet), todo (ready to pick up), in_progress, done. Assign tasks by team member name; call list_team to see who is on the team.
 - Weekly reports (draft_weekly_report): write drafts only; the team reviews and publishes them. Use short bullet lines starting with "- ". Base "done" and "in_progress" on the board.`;
 
 function ok(value: unknown) {
@@ -42,16 +42,17 @@ export function buildMcpServer(): McpServer {
     "create_workspace",
     {
       title: "Create client workspace",
-      description: "Create a new client workspace. Returns the slug, client link, and dev link.",
+      description: "Create a new client workspace. Returns the slug, client link, and dev link. The client can't open their page until the team sets a password on the dashboard home page.",
       inputSchema: {
         client_name: z.string().describe("Client name, e.g. PT JISS Indonesia Sejahtera"),
+        slug: z.string().optional().describe("Link, e.g. jiss-sejahtera. Defaults to one made from the client name."),
         logo_url: z.string().url().optional(),
       },
     },
-    ({ client_name, logo_url }) =>
+    ({ client_name, slug, logo_url }) =>
       safe(async () => {
-        const ws = await data.createWorkspace(client_name, logo_url);
-        return { slug: ws.slug, client_name: ws.client_name, ...links(ws.slug) };
+        const ws = await data.createWorkspace(client_name, logo_url, { slug });
+        return { slug: ws.slug, client_name: ws.client_name, ...links(ws.slug), note: "Set the client password on the dashboard home page (Clients > Set password) before sharing the link." };
       }),
   );
 
@@ -64,6 +65,7 @@ export function buildMcpServer(): McpServer {
           slug: w.slug,
           client_name: w.client_name,
           signed_off: !!w.signoff,
+          has_client_password: !!w.password_hash,
           ...links(w.slug),
         })),
       ),
@@ -231,7 +233,7 @@ export function buildMcpServer(): McpServer {
         id: z.string().uuid().optional(),
         title: z.string().optional(),
         description: z.string().optional(),
-        status: z.enum(["todo", "in_progress", "done"]).optional(),
+        status: z.enum(["backlog", "todo", "in_progress", "done"]).optional(),
         assignee: z.string().optional().describe("Team member name from list_team. Empty string unassigns."),
         due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("YYYY-MM-DD"),
         requirement_id: z.string().uuid().optional(),

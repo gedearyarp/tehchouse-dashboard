@@ -46,6 +46,7 @@ export const STATUS_CLASS: Record<RequirementStatus, string> = {
 };
 
 export const TASK_COLUMNS: { key: TaskStatus; label: string }[] = [
+  { key: "backlog", label: "Backlog" },
   { key: "todo", label: "To do" },
   { key: "in_progress", label: "In progress" },
   { key: "done", label: "Done" },
