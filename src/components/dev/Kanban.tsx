@@ -136,7 +136,7 @@ export function Kanban({
   };
 
   return (
-    <div>
+    <div className={selecting && selected.length ? "pb-24" : ""}>
       {err && <p className="mb-4 text-sm text-danger">{err}</p>}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         {selecting ? (
