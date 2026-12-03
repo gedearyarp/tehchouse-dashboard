@@ -78,7 +78,7 @@ export default async function ClientPage({
   return (
     <ReviewerProvider>
       <TabsProvider initial={tab} tabs={TABS}>
-        <Shell clientName={workspace.client_name} mode="client" items={items} active={tab} footer={<ReviewerBadge />}>
+        <Shell clientName={workspace.client_name} mode="client" items={items} active={tab} railTabs={["prd"]} footer={<ReviewerBadge />}>
           <TabPanel tab="overview">
             <PageHeader label="[ Overview ]" title={workspace.client_name} />
             <OverviewTab slug={slug} details={details} requirements={requirements} signoff={signoff} latestReport={reports[0] ?? null} />

@@ -36,8 +36,11 @@ export function Shell({
   active: activeProp,
   footer,
   wideTabs = [],
+  railTabs = [],
   children,
 }: {
+  /** Tabs with a right-hand rail (the requirements module list); wider on xl screens. */
+  railTabs?: string[];
   /** Tabs that use the wide content column (e.g. Kanban). */
   wideTabs?: string[];
   clientName: string;
@@ -50,6 +53,7 @@ export function Shell({
   const tabs = useTabs();
   const active = tabs?.active ?? activeProp;
   const wide = wideTabs.includes(active);
+  const rail = railTabs.includes(active);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -145,7 +149,7 @@ export function Shell({
       )}
 
       <main className="min-w-0 px-5 pt-8 pb-24 sm:px-8 md:px-12 md:pt-14 lg:px-16">
-        <div className={`mx-auto ${wide ? "max-w-[1200px]" : "max-w-[820px]"}`}>{children}</div>
+        <div className={`mx-auto ${wide ? "max-w-[1200px]" : rail ? "max-w-[820px] xl:max-w-[1080px]" : "max-w-[820px]"}`}>{children}</div>
       </main>
     </div>
   );

@@ -68,7 +68,7 @@ export default async function DevPage({
 
   return (
     <TabsProvider initial={tab} tabs={TABS} defaultTab="prd">
-      <Shell clientName={workspace.client_name} mode="dev" items={items} active={tab} footer={footer} wideTabs={["kanban"]}>
+      <Shell clientName={workspace.client_name} mode="dev" items={items} active={tab} footer={footer} wideTabs={["kanban"]} railTabs={["prd"]}>
         <TabPanel tab="overview">
           <PageHeader label="[ Overview ]" title="Client details" description="What the client sees on their Overview, plus team-only notes, questions, and documents." />
           <DevOverview slug={slug} details={workspace.onboarding} questions={questions} documents={documents} />

@@ -8,6 +8,7 @@ import type { Requirement, Review, Signoff } from "@/lib/types";
 import { reviewRequirement, signOff } from "@/app/[slug]/actions";
 import { useReviewer } from "@/components/ReviewerProvider";
 import { formatDate, groupByModule, moduleAnchor } from "./format";
+import { ModuleLayout, summarizeModules } from "./ModuleNav";
 
 export function PrdTab({
   slug,
@@ -51,26 +52,17 @@ export function PrdTab({
         </p>
       </div>
 
+      <ModuleLayout
+        modules={summarizeModules(groups)}
+        top={
       <div className="no-print mb-10 grid grid-cols-3 border border-line bg-surface/80">
         <Stat label="Needs review" value={count("draft")} tone={count("draft") ? "text-ink" : "text-ink-4"} />
         <Stat label="Changes requested" value={count("revisi")} tone={count("revisi") ? "text-orange" : "text-ink-4"} border />
         <Stat label="Confirmed" value={count("confirmed")} tone={count("confirmed") ? "text-blue" : "text-ink-4"} border />
       </div>
 
-      {groups.length > 1 && (
-        <nav className="no-print mb-10 flex flex-wrap gap-2" aria-label="Jump to module">
-          {groups.map(([module, items]) => (
-            <a
-              key={module}
-              href={`#${moduleAnchor(module)}`}
-              className="border border-line px-3 py-1.5 text-xs text-ink-2 transition-colors hover:border-ink-4 hover:text-ink"
-            >
-              {module} <span className="ml-1 font-mono text-ink-4">{items.length}</span>
-            </a>
-          ))}
-        </nav>
-      )}
-
+        }
+      >
       <div className="space-y-12">
         {groups.map(([module, items]) => (
           <section key={module} id={moduleAnchor(module)} className="scroll-mt-20">
@@ -94,6 +86,7 @@ export function PrdTab({
         confirmed={count("confirmed")}
         changedAfterSignoff={changedAfterSignoff}
       />
+      </ModuleLayout>
     </div>
   );
 }

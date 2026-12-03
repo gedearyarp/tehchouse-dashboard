@@ -7,6 +7,7 @@ import { RichText } from "@/components/RichText";
 import type { Meeting, Requirement, Review } from "@/lib/types";
 import { removeRequirement, saveMeeting, saveRequirement, type ActionResult } from "@/app/[slug]/actions";
 import { formatDate, groupByModule, moduleAnchor } from "@/components/client/format";
+import { ModuleLayout, summarizeModules } from "@/components/client/ModuleNav";
 
 function useAction() {
   const [pending, start] = useTransition();
@@ -67,25 +68,18 @@ export function DevPrd({
 
   return (
     <div>
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
-        {groups.length > 1 ? (
-          <nav className="flex flex-wrap gap-2" aria-label="Jump to module">
-            {groups.map(([module, items]) => (
-              <a key={module} href={`#${moduleAnchor(module)}`} className="border border-line px-3 py-1.5 text-xs text-ink-2 hover:border-ink-4 hover:text-ink">
-                {module} <span className="ml-1 font-mono text-ink-4">{items.length}</span>
-              </a>
-            ))}
-          </nav>
-        ) : (
-          <span />
-        )}
-        {!adding && (
-          <button className="btn-primary" onClick={() => setAdding(true)}>
-            <Plus size={15} /> Add requirement
-          </button>
-        )}
-      </div>
-
+      <ModuleLayout
+        modules={summarizeModules(groups)}
+        top={
+          !adding && (
+            <div className="mb-8">
+              <button className="btn-primary" onClick={() => setAdding(true)}>
+                <Plus size={15} /> Add requirement
+              </button>
+            </div>
+          )
+        }
+      >
       {adding && (
         <div className="mb-10">
           <RequirementForm slug={slug} modules={modules} onDone={() => setAdding(false)} />
@@ -120,6 +114,7 @@ export function DevPrd({
           </section>
         ))}
       </div>
+      </ModuleLayout>
     </div>
   );
 }
