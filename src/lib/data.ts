@@ -141,7 +141,7 @@ export async function getWorkspaceBundle(
       .from("dash_requirements")
       .select("*")
       .eq("workspace_id", id)
-      .order("module")
+      // Modules appear in the order of their first requirement, so sort_order alone sets the layout.
       .order("sort_order")
       .order("created_at")
       .then(check),

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Check, PenLine } from "lucide-react";
 import { STATUS_CLASS, STATUS_LABEL } from "@/lib/constants";
+import { RichText } from "@/components/RichText";
 import type { Requirement, Review, Signoff } from "@/lib/types";
 import { reviewRequirement, signOff } from "@/app/[slug]/actions";
 import { useReviewer } from "@/components/ReviewerProvider";
@@ -145,7 +146,7 @@ function RequirementRow({
           <span className={`tag ${STATUS_CLASS[req.status]}`}>{STATUS_LABEL[req.status]}</span>
         </div>
       </div>
-      {req.description && <p className="mt-2 max-w-[68ch] text-[15px] leading-relaxed whitespace-pre-wrap text-ink-2">{req.description}</p>}
+      {req.description && <RichText text={req.description} className="mt-2 max-w-[68ch] text-[15px] leading-relaxed text-ink-2" />}
 
       {review && (
         <div className={`mt-4 text-xs ${review.action === "revisi" ? "border-l-2 border-orange pl-3" : ""}`}>

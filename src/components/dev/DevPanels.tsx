@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
 import { STATUS_CLASS, STATUS_LABEL } from "@/lib/constants";
+import { RichText } from "@/components/RichText";
 import type { Meeting, Requirement, Review } from "@/lib/types";
 import { removeRequirement, saveMeeting, saveRequirement, type ActionResult } from "@/app/[slug]/actions";
 import { formatDate, groupByModule, moduleAnchor } from "@/components/client/format";
@@ -151,7 +152,7 @@ function DevRequirement({
         <h3 className="min-w-0 flex-1 text-[16px] leading-snug font-semibold">{req.title}</h3>
         <span className={`tag shrink-0 ${STATUS_CLASS[req.status]}`}>{STATUS_LABEL[req.status]}</span>
       </div>
-      {req.description && <p className="mt-2 max-w-[68ch] text-[15px] leading-relaxed whitespace-pre-wrap text-ink-2">{req.description}</p>}
+      {req.description && <RichText text={req.description} className="mt-2 max-w-[68ch] text-[15px] leading-relaxed text-ink-2" />}
       {req.tech_notes && (
         <div className="mt-4 border-l-2 border-blue/60 bg-bg/60 px-4 py-3">
           <p className="label-mono text-blue">Tech notes</p>
