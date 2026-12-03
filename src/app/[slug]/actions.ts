@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import * as data from "@/lib/data";
-import { requireStudio } from "@/lib/studio-session";
 import { hasWorkspaceAccess } from "@/lib/workspace-auth";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
@@ -31,13 +30,8 @@ async function client<T>(slug: string, fn: () => Promise<T>): Promise<ActionResu
   return run(slug, fn);
 }
 
-/** Team-only actions: the client page posts to the same route, so the password is checked here too. */
+/** Team actions from the /dev page. /dev is open by link, so these need no password. */
 async function team<T>(slug: string, fn: () => Promise<T>): Promise<ActionResult<T>> {
-  try {
-    await requireStudio();
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Not signed in" };
-  }
   return run(slug, fn);
 }
 

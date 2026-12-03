@@ -1,12 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { STUDIO_COOKIE, isStudioToken } from "@/lib/studio-auth";
 
-/** Internal pages: the studio home, every workspace's /dev page, and team document downloads. */
+/** Only the studio home is behind the team password. Workspace /dev pages are open by link. */
 function isInternal(pathname: string): boolean {
-  if (pathname === "/") return true;
-  if (/^\/[^/]+\/dev\/?$/.test(pathname)) return true;
-  if (pathname.startsWith("/api/documents/")) return true;
-  return false;
+  return pathname === "/";
 }
 
 export async function middleware(req: NextRequest) {
@@ -24,5 +21,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/:slug/dev", "/api/documents/:path*"],
+  matcher: ["/"],
 };
