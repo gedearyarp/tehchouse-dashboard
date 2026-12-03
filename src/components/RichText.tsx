@@ -9,7 +9,8 @@ export function RichText({ text, className = "" }: { text: string; className?: s
       if (last?.type === "ul") last.items.push(bullet[1]);
       else blocks.push({ type: "ul", items: [bullet[1]] });
     } else if (line.trim()) {
-      if (last?.type === "p") last.text += `\n${line}`;
+      if (last?.type === "p" && last.text) last.text += `\n${line}`;
+      else if (last?.type === "p") last.text = line;
       else blocks.push({ type: "p", text: line });
     } else {
       blocks.push({ type: "p", text: "" });
@@ -30,11 +31,16 @@ export function RichText({ text, className = "" }: { text: string; className?: s
               ))}
             </ul>
           ) : (
-            <p key={i} className="whitespace-pre-wrap">
+            <p key={i} className={`whitespace-pre-wrap ${isLabel(b.text) ? "pt-2 font-medium text-ink" : ""}`}>
               {b.text}
             </p>
           ),
         )}
     </div>
   );
+}
+
+/** A short line ending in a colon, like "Done when:", introduces the list below it. */
+function isLabel(text: string) {
+  return text.length <= 40 && !text.includes("\n") && text.trimEnd().endsWith(":");
 }
