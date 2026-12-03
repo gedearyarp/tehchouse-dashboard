@@ -8,6 +8,7 @@ import type { Requirement, Task, TaskStatus, TeamMember } from "@/lib/types";
 import { moveTask, removeTask, saveTask } from "@/app/[slug]/actions";
 import { formatDate } from "@/components/client/format";
 import { MemberBadge } from "@/components/MemberBadge";
+import { AssigneePicker } from "./AssigneePicker";
 
 type ReqLite = Pick<Requirement, "id" | "title" | "module">;
 
@@ -337,20 +338,16 @@ function TaskEditor({
               <input type="date" className="input mt-1.5 [color-scheme:dark]" value={v.due_date} onChange={(e) => setV({ ...v, due_date: e.target.value })} />
             </label>
           </div>
-          <label className="block">
-            <span className="text-sm font-medium text-ink-2">Assignee</span>
-            <select className="input mt-1.5" value={v.assignee_id} onChange={(e) => setV({ ...v, assignee_id: e.target.value })}>
-              <option value="">Unassigned</option>
-              {team
-                .filter((m) => m.active || m.id === task.assignee_id)
-                .map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                    {m.role ? ` (${m.role})` : ""}
-                    {m.active ? "" : " (inactive)"}
-                  </option>
-                ))}
-            </select>
+          <div>
+            <span id="task-assignee-label" className="text-sm font-medium text-ink-2">
+              Assignee
+            </span>
+            <AssigneePicker
+              labelId="task-assignee-label"
+              value={v.assignee_id}
+              members={team.filter((m) => m.active || m.id === task.assignee_id)}
+              onChange={(id) => setV({ ...v, assignee_id: id })}
+            />
             {team.length === 0 && (
               <span className="mt-1.5 block text-xs text-ink-4">
                 No team members yet.{" "}
@@ -363,7 +360,7 @@ function TaskEditor({
             {!task.assignee_id && task.assignee && (
               <span className="mt-1.5 block text-xs text-ink-4">Previously assigned to &quot;{task.assignee}&quot;, who isn&apos;t on the team list.</span>
             )}
-          </label>
+          </div>
           <label className="block">
             <span className="text-sm font-medium text-ink-2">Linked requirement</span>
             <select className="input mt-1.5" value={v.requirement_id} onChange={(e) => setV({ ...v, requirement_id: e.target.value })}>

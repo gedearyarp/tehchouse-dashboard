@@ -1,0 +1,147 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { Check, ChevronDown, UserRound } from "lucide-react";
+import { MemberBadge } from "@/components/MemberBadge";
+
+export type PickerMember = { id: string; name: string; role: string | null; active: boolean; color: string | null };
+
+/** Dropdown of team members with their colored initials. A native select can't show the badges. */
+export function AssigneePicker({
+  value,
+  members,
+  onChange,
+  labelId,
+}: {
+  value: string;
+  members: PickerMember[];
+  onChange: (id: string) => void;
+  labelId?: string;
+}) {
+  const options: (PickerMember | null)[] = [null, ...members];
+  const [open, setOpen] = useState(false);
+  const [cursor, setCursor] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const listId = useId();
+  const selected = members.find((m) => m.id === value) ?? null;
+  const selectedIndex = Math.max(0, options.findIndex((o) => (o?.id ?? "") === value));
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  useEffect(() => {
+    if (open) listRef.current?.querySelector<HTMLElement>(`[data-index="${cursor}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [open, cursor]);
+
+  const openList = () => {
+    setCursor(selectedIndex);
+    setOpen(true);
+  };
+  const choose = (i: number) => {
+    onChange(options[i]?.id ?? "");
+    setOpen(false);
+    buttonRef.current?.focus();
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!open) {
+      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
+        e.preventDefault();
+        openList();
+      }
+      return;
+    }
+    if (e.key === "ArrowDown") setCursor((c) => Math.min(options.length - 1, c + 1));
+    else if (e.key === "ArrowUp") setCursor((c) => Math.max(0, c - 1));
+    else if (e.key === "Home") setCursor(0);
+    else if (e.key === "End") setCursor(options.length - 1);
+    else if (e.key === "Enter" || e.key === " ") choose(cursor);
+    else if (e.key === "Escape" || e.key === "Tab") {
+      if (e.key === "Escape") e.stopPropagation();
+      setOpen(false);
+      return;
+    } else return;
+    e.preventDefault();
+  };
+
+  return (
+    <div ref={rootRef} className="relative mt-1.5" onKeyDown={onKeyDown}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="input flex items-center gap-3 text-left"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-labelledby={labelId}
+        onClick={() => (open ? setOpen(false) : openList())}
+      >
+        <Row member={selected} />
+        <ChevronDown size={16} className={`ml-auto shrink-0 text-ink-3 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+
+      {open && (
+        <ul
+          ref={listRef}
+          id={listId}
+          role="listbox"
+          aria-labelledby={labelId}
+          aria-activedescendant={`${listId}-${cursor}`}
+          tabIndex={-1}
+          className="absolute inset-x-0 top-full z-50 mt-1 max-h-72 overflow-y-auto border border-line-strong bg-surface py-1 shadow-xl shadow-black/40"
+        >
+          {options.map((m, i) => {
+            const isSelected = i === selectedIndex;
+            return (
+              <li
+                key={m?.id ?? "none"}
+                id={`${listId}-${i}`}
+                data-index={i}
+                role="option"
+                aria-selected={isSelected}
+                onMouseEnter={() => setCursor(i)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => choose(i)}
+                className={`flex cursor-pointer items-center gap-3 px-3 py-2 text-sm ${i === cursor ? "bg-white/[0.06]" : ""}`}
+              >
+                <Row member={m} />
+                {isSelected && <Check size={15} className="ml-auto shrink-0 text-orange" aria-hidden="true" />}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Row({ member }: { member: PickerMember | null }) {
+  if (!member) {
+    return (
+      <>
+        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center border border-dashed border-line-strong text-ink-4">
+          <UserRound size={13} aria-hidden="true" />
+        </span>
+        <span className="text-ink-2">Unassigned</span>
+      </>
+    );
+  }
+  return (
+    <>
+      <MemberBadge name={member.name} color={member.color} />
+      <span className="min-w-0 truncate">
+        <span className="text-ink">{member.name}</span>
+        {member.role && <span className="ml-2 text-ink-3">{member.role}</span>}
+        {!member.active && <span className="text-ink-4"> (inactive)</span>}
+      </span>
+    </>
+  );
+}
