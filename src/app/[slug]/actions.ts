@@ -126,6 +126,14 @@ export async function removeTask(slug: string, id: string) {
   return team(slug, () => data.deleteTask(slug, id));
 }
 
+export async function bulkUpdateTasksAction(slug: string, ids: string[], patch: data.BulkTaskPatch) {
+  return team(slug, () => data.bulkUpdateTasks(slug, ids, patch));
+}
+
+export async function bulkDeleteTasksAction(slug: string, ids: string[]) {
+  return team(slug, () => data.bulkDeleteTasks(slug, ids));
+}
+
 // ---------- Team: weekly reports ----------
 
 export async function suggestReport(slug: string, weekStart: string) {

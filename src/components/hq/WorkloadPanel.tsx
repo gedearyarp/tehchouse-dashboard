@@ -13,8 +13,8 @@ export function WorkloadPanel({ team, tasks }: { team: TeamMember[]; tasks: Work
   const isOverdue = (x: WorkloadTask) => !!x.due_date && x.due_date < t;
   const groups: Group[] = team
     .filter((m) => m.active)
-    .map((m) => ({ key: m.id, name: m.name, role: m.role, color: m.color, tasks: tasks.filter((x) => x.assignee_id === m.id) }));
-  const unassigned = tasks.filter((x) => !x.assignee_id || !team.some((m) => m.id === x.assignee_id && m.active));
+    .map((m) => ({ key: m.id, name: m.name, role: m.role, color: m.color, tasks: tasks.filter((x) => x.assignee_ids.includes(m.id)) }));
+  const unassigned = tasks.filter((x) => !x.assignee_ids.some((id) => team.some((m) => m.id === id && m.active)));
   if (unassigned.length) groups.push({ key: "unassigned", name: "Unassigned", role: null, color: null, tasks: unassigned });
   groups.sort((a, b) => (a.key === "unassigned" ? 1 : b.key === "unassigned" ? -1 : b.tasks.length - a.tasks.length));
   const max = Math.max(1, ...groups.map((g) => g.tasks.length));

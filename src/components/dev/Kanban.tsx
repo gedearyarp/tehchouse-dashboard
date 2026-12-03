@@ -2,15 +2,21 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { CalendarDays, Link2, Plus, Trash2, X } from "lucide-react";
+import { CalendarDays, Check, Link2, ListChecks, Plus, Trash2, X } from "lucide-react";
 import { TASK_COLUMNS } from "@/lib/constants";
 import type { Requirement, Task, TaskStatus, TeamMember } from "@/lib/types";
-import { moveTask, removeTask, saveTask } from "@/app/[slug]/actions";
+import { bulkDeleteTasksAction, bulkUpdateTasksAction, moveTask, removeTask, saveTask } from "@/app/[slug]/actions";
 import { formatDate } from "@/components/client/format";
 import { MemberBadge } from "@/components/MemberBadge";
-import { AssigneePicker } from "./AssigneePicker";
+import { AssigneePicker, AssigneesPicker } from "./AssigneePicker";
 
 type ReqLite = Pick<Requirement, "id" | "title" | "module">;
+
+/** Left border in the first assignee's color. */
+function cardBorder(t: Task, members: Map<string, { color: string | null }>): React.CSSProperties | undefined {
+  const color = t.assignee_ids.map((id) => members.get(id)?.color).find(Boolean);
+  return color ? { borderLeft: `3px solid ${color}` } : undefined;
+}
 
 function sortTasks(list: Task[]) {
   return [...list].sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at));
@@ -40,8 +46,66 @@ export function Kanban({
   const [editing, setEditing] = useState<Task | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [, start] = useTransition();
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
 
   useEffect(() => setLocal(tasks), [tasks]);
+  // Drop selections for tasks that no longer exist (e.g. deleted elsewhere).
+  useEffect(() => setSelected((sel) => sel.filter((id) => tasks.some((t) => t.id === id))), [tasks]);
+
+  const exitSelect = () => {
+    setSelecting(false);
+    setSelected([]);
+  };
+  useEffect(() => {
+    if (!selecting) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !editing && exitSelect();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selecting, editing]);
+
+  const toggle = (id: string) => setSelected((sel) => (sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]));
+  const toggleColumn = (ids: string[]) =>
+    setSelected((sel) => (ids.every((id) => sel.includes(id)) ? sel.filter((id) => !ids.includes(id)) : [...sel, ...ids.filter((id) => !sel.includes(id))]));
+
+  const applyBulk = (patch: { status?: TaskStatus; add_assignee_id?: string; clear_assignees?: boolean; due_date?: string | null } | null) => {
+    const ids = selected;
+    if (!ids.length) return;
+    const before = local;
+    if (patch === null) {
+      setLocal((l) => l.filter((t) => !ids.includes(t.id)));
+      setSelected([]);
+    } else {
+      setLocal((l) => {
+        let sort = patch.status ? Math.max(0, ...l.filter((t) => t.status === patch.status).map((t) => t.sort_order)) + 1 : 0;
+        const now = new Date().toISOString();
+        return l.map((t) => {
+          if (!ids.includes(t.id)) return t;
+          const next = { ...t };
+          if (patch.clear_assignees || patch.add_assignee_id) {
+            const ids = patch.clear_assignees ? [] : Array.from(new Set([...t.assignee_ids, patch.add_assignee_id!]));
+            next.assignee_ids = ids;
+            next.assignee_id = ids[0] ?? null;
+            next.assignee = ids.map((id) => memberById.get(id)?.name).filter(Boolean).join(", ") || null;
+          }
+          if (patch.due_date !== undefined) next.due_date = patch.due_date;
+          if (patch.status && patch.status !== t.status) {
+            next.status = patch.status;
+            next.sort_order = sort++;
+            next.completed_at = patch.status === "done" ? now : null;
+          }
+          return next;
+        });
+      });
+    }
+    start(async () => {
+      const res = patch === null ? await bulkDeleteTasksAction(slug, ids) : await bulkUpdateTasksAction(slug, ids, patch);
+      if (!res.ok) {
+        setLocal(before);
+        setErr(res.error);
+      } else setErr(null);
+    });
+  };
 
   const reqById = useMemo(() => new Map(requirements.map((r) => [r.id, r])), [requirements]);
   const memberById = useMemo(() => new Map(team.map((m) => [m.id, m])), [team]);
@@ -74,6 +138,20 @@ export function Kanban({
   return (
     <div>
       {err && <p className="mb-4 text-sm text-danger">{err}</p>}
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        {selecting ? (
+          <>
+            <button className="btn-ghost text-sm" onClick={exitSelect}>
+              <X size={15} /> Done selecting
+            </button>
+            <span className="text-sm text-ink-3">Click cards to select them, or use Select all on a column.</span>
+          </>
+        ) : (
+          <button className="btn-ghost text-sm" onClick={() => setSelecting(true)} disabled={local.length === 0}>
+            <ListChecks size={15} /> Select tasks
+          </button>
+        )}
+      </div>
       <div className="-mx-5 flex snap-x gap-4 overflow-x-auto px-5 pb-4 sm:mx-0 sm:px-0 xl:grid xl:grid-cols-4 xl:overflow-visible">
         {TASK_COLUMNS.map((col) => {
           const items = byColumn(col.key);
@@ -107,7 +185,13 @@ export function Kanban({
                   />
                   {col.label}
                 </h2>
-                <span className="font-mono text-xs text-ink-4">{items.length}</span>
+                {selecting && items.length > 0 ? (
+                  <button className="text-xs text-ink-3 hover:text-ink" onClick={() => toggleColumn(items.map((t) => t.id))}>
+                    {items.every((t) => selected.includes(t.id)) ? "Clear" : "Select all"}
+                  </button>
+                ) : (
+                  <span className="font-mono text-xs text-ink-4">{items.length}</span>
+                )}
               </header>
               <ul className="flex min-h-[120px] flex-1 flex-col gap-2 p-3">
                 {items.map((t) => {
@@ -115,7 +199,7 @@ export function Kanban({
                   return (
                     <li
                       key={t.id}
-                      draggable
+                      draggable={!selecting}
                       onDragStart={(e) => {
                         e.dataTransfer.setData("text/plain", t.id);
                         e.dataTransfer.effectAllowed = "move";
@@ -134,11 +218,28 @@ export function Kanban({
                       className={dragId === t.id ? "opacity-40" : ""}
                     >
                       <button
-                        className="w-full cursor-grab border border-line bg-bg/80 p-3 text-left transition-colors hover:border-line-strong active:cursor-grabbing"
-                        style={t.assignee_id && memberById.get(t.assignee_id)?.color ? { borderLeft: `3px solid ${memberById.get(t.assignee_id)!.color}` } : undefined}
-                        onClick={() => setEditing(t)}
+                        className={`relative w-full border bg-bg/80 p-3 text-left transition-colors ${
+                          selecting
+                            ? selected.includes(t.id)
+                              ? "cursor-pointer border-orange bg-orange/[0.06]"
+                              : "cursor-pointer border-line hover:border-line-strong"
+                            : "cursor-grab border-line hover:border-line-strong active:cursor-grabbing"
+                        }`}
+                        style={cardBorder(t, memberById)}
+                        onClick={() => (selecting ? toggle(t.id) : setEditing(t))}
+                        aria-pressed={selecting ? selected.includes(t.id) : undefined}
                       >
-                        <p className={`text-sm leading-snug ${t.status === "done" ? "text-ink-3" : "text-ink"}`}>{t.title}</p>
+                        {selecting && (
+                          <span
+                            className={`absolute top-3 right-3 inline-flex h-4 w-4 items-center justify-center border ${
+                              selected.includes(t.id) ? "border-orange bg-orange text-bg" : "border-line-strong"
+                            }`}
+                            aria-hidden="true"
+                          >
+                            {selected.includes(t.id) && <Check size={12} strokeWidth={3} />}
+                          </span>
+                        )}
+                        <p className={`text-sm leading-snug ${selecting ? "pr-6" : ""} ${t.status === "done" ? "text-ink-3" : "text-ink"}`}>{t.title}</p>
                         {req && (
                           <p className="mt-2 flex items-center gap-1.5 truncate text-xs text-ink-3">
                             <Link2 size={12} className="shrink-0 text-ink-4" />
@@ -147,7 +248,7 @@ export function Kanban({
                             </span>
                           </p>
                         )}
-                        {(t.assignee || t.due_date || t.created_by === "client") && (
+                        {(t.assignee_ids.length > 0 || t.due_date || t.created_by === "client") && (
                           <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
                             {t.created_by === "client" && <span className="tag border-orange/50 text-orange">Client</span>}
                             {t.due_date && (
@@ -156,7 +257,14 @@ export function Kanban({
                               </span>
                             )}
                             <span className="flex-1" />
-                            {t.assignee && <MemberBadge name={t.assignee} color={t.assignee_id ? memberById.get(t.assignee_id)?.color : null} />}
+                            {t.assignee_ids.length > 0 && (
+                              <span className="flex -space-x-1" title={t.assignee ?? undefined}>
+                                {t.assignee_ids.map((id) => {
+                                  const m = memberById.get(id);
+                                  return m ? <MemberBadge key={id} name={m.name} color={m.color} /> : null;
+                                })}
+                              </span>
+                            )}
                           </div>
                         )}
                       </button>
@@ -172,6 +280,15 @@ export function Kanban({
         })}
       </div>
       <p className="mt-2 text-xs text-ink-4">Drag cards between columns, or open a card to change its status.</p>
+
+      {selecting && selected.length > 0 && (
+        <BulkBar
+          count={selected.length}
+          team={team}
+          onApply={applyBulk}
+          onClear={() => setSelected([])}
+        />
+      )}
 
       {editing && (
         <TaskEditor
@@ -207,6 +324,88 @@ export function Kanban({
           }}
         />
       )}
+    </div>
+  );
+}
+
+function BulkBar({
+  count,
+  team,
+  onApply,
+  onClear,
+}: {
+  count: number;
+  team: MemberLite[];
+  onApply: (patch: { status?: TaskStatus; add_assignee_id?: string; clear_assignees?: boolean; due_date?: string | null } | null) => void;
+  onClear: () => void;
+}) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  useEffect(() => setConfirmDelete(false), [count]);
+
+  return (
+    <div className="no-print fixed inset-x-0 bottom-4 z-40 flex justify-center px-4 md:left-[264px]" role="region" aria-label="Bulk actions">
+      <div className="flex max-w-full flex-wrap items-center gap-2 border border-line-strong bg-surface px-3 py-2.5 shadow-2xl shadow-black/50">
+        <span className="px-2 text-sm font-medium text-ink">
+          {count} selected
+        </span>
+        <span className="h-5 w-px bg-line" aria-hidden="true" />
+        {confirmDelete ? (
+          <>
+            <span className="px-1 text-sm text-ink-2">
+              Delete {count} task{count === 1 ? "" : "s"}? This can&apos;t be undone.
+            </span>
+            <button className="btn-ghost text-sm text-danger" onClick={() => onApply(null)}>
+              <Trash2 size={15} /> Delete
+            </button>
+            <button className="btn-ghost text-sm" onClick={() => setConfirmDelete(false)}>
+              Keep
+            </button>
+          </>
+        ) : (
+          <>
+            <label className="sr-only" htmlFor="bulk-status">
+              Move to
+            </label>
+            <select
+              id="bulk-status"
+              className="input w-auto py-1.5 text-sm"
+              value=""
+              onChange={(e) => e.target.value && onApply({ status: e.target.value as TaskStatus })}
+            >
+              <option value="">Move to…</option>
+              {TASK_COLUMNS.map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            <AssigneePicker
+              value={null}
+              members={team.filter((m) => m.active)}
+              onChange={(id) => onApply(id ? { add_assignee_id: id } : { clear_assignees: true })}
+              buttonLabel={<span className="text-ink-2">Add assignee…</span>}
+              placement="up"
+              className="w-[170px] [&>button]:py-1.5 [&>button]:text-sm"
+            />
+            <label className="flex items-center gap-2 text-sm text-ink-3">
+              <span className="sr-only sm:not-sr-only">Due</span>
+              <input
+                type="date"
+                className="input w-auto py-1.5 text-sm [color-scheme:dark]"
+                onChange={(e) => onApply({ due_date: e.target.value || null })}
+                aria-label="Set due date"
+              />
+            </label>
+            <button className="btn-ghost text-sm text-ink-2 hover:text-danger" onClick={() => setConfirmDelete(true)}>
+              <Trash2 size={15} /> Delete
+            </button>
+          </>
+        )}
+        <span className="h-5 w-px bg-line" aria-hidden="true" />
+        <button className="btn-ghost text-sm" onClick={onClear} aria-label="Clear selection">
+          <X size={15} />
+        </button>
+      </div>
     </div>
   );
 }
@@ -278,7 +477,7 @@ function TaskEditor({
     title: task.title,
     description: task.description,
     status: task.status,
-    assignee_id: task.assignee_id ?? "",
+    assignee_ids: task.assignee_ids,
     due_date: task.due_date ?? "",
     requirement_id: task.requirement_id ?? "",
   });
@@ -303,8 +502,9 @@ function TaskEditor({
             title: v.title.trim(),
             description: v.description,
             status: v.status,
-            assignee_id: v.assignee_id || null,
-            assignee: team.find((m) => m.id === v.assignee_id)?.name ?? null,
+            assignee_ids: v.assignee_ids,
+            assignee_id: v.assignee_ids[0] ?? null,
+            assignee: v.assignee_ids.map((id) => team.find((m) => m.id === id)?.name).filter(Boolean).join(", ") || null,
             due_date: v.due_date || null,
             requirement_id: v.requirement_id || null,
           };
@@ -340,13 +540,13 @@ function TaskEditor({
           </div>
           <div>
             <span id="task-assignee-label" className="text-sm font-medium text-ink-2">
-              Assignee
+              Assignees
             </span>
-            <AssigneePicker
+            <AssigneesPicker
               labelId="task-assignee-label"
-              value={v.assignee_id}
-              members={team.filter((m) => m.active || m.id === task.assignee_id)}
-              onChange={(id) => setV({ ...v, assignee_id: id })}
+              value={v.assignee_ids}
+              members={team.filter((m) => m.active || task.assignee_ids.includes(m.id))}
+              onChange={(ids) => setV({ ...v, assignee_ids: ids })}
             />
             {team.length === 0 && (
               <span className="mt-1.5 block text-xs text-ink-4">
@@ -357,7 +557,7 @@ function TaskEditor({
                 .
               </span>
             )}
-            {!task.assignee_id && task.assignee && (
+            {task.assignee_ids.length === 0 && task.assignee && (
               <span className="mt-1.5 block text-xs text-ink-4">Previously assigned to &quot;{task.assignee}&quot;, who isn&apos;t on the team list.</span>
             )}
           </div>

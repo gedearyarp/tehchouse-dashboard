@@ -22,8 +22,8 @@ export default async function StudioHome({ searchParams }: { searchParams: Promi
   const activeClients = clients.filter((c) => !c.workspace.archived);
   const activeTeam = team.filter((m) => m.active);
   const openCounts: Record<string, number> = {};
-  for (const t of openTasks) if (t.assignee_id) openCounts[t.assignee_id] = (openCounts[t.assignee_id] ?? 0) + 1;
-  const unassigned = openTasks.filter((t) => !t.assignee_id || !activeTeam.some((m) => m.id === t.assignee_id)).length;
+  for (const t of openTasks) for (const id of t.assignee_ids) openCounts[id] = (openCounts[id] ?? 0) + 1;
+  const unassigned = openTasks.filter((t) => !t.assignee_ids.some((id) => activeTeam.some((m) => m.id === id))).length;
   const reportsMissing = activeClients.filter((c) => c.thisWeekReport !== "published" && c.tasks.total > 0).length;
 
   const items: NavItem[] = [

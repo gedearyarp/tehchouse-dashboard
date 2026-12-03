@@ -425,7 +425,11 @@ export interface TaskInput {
   title?: string;
   description?: string;
   status?: TaskStatus;
-  /** Team member id. Takes precedence over `assignee`. */
+  /** Team member ids; replaces all assignees. Takes precedence over the other assignee fields. */
+  assignee_ids?: string[];
+  /** Team member names (used by AI); replaces all assignees. */
+  assignees?: string[];
+  /** Single team member id (older callers). */
   assignee_id?: string | null;
   /** Team member name (used by AI). Resolved to a member; null clears. */
   assignee?: string | null;
@@ -450,34 +454,74 @@ async function nextSortOrder(workspaceId: string, status: TaskStatus): Promise<n
   return (last?.sort_order ?? 0) + 1;
 }
 
+type AssigneeFields = { assignee_ids: string[]; assignee_id: string | null; assignee: string | null };
+
+function assigneeFields(members: Pick<TeamMember, "id" | "name">[]): AssigneeFields {
+  return {
+    assignee_ids: members.map((m) => m.id),
+    assignee_id: members[0]?.id ?? null,
+    assignee: members.length ? members.map((m) => m.name).join(", ") : null,
+  };
+}
+
+function findByName(team: TeamMember[], raw: string): TeamMember {
+  const name = raw.trim().toLowerCase();
+  const m = team.find((x) => x.name.toLowerCase() === name) ?? team.find((x) => x.name.toLowerCase().startsWith(name));
+  if (!m) {
+    throw new UserError(
+      team.length
+        ? `"${raw.trim()}" is not on the team. Team members: ${team.map((x) => x.name).join(", ")}.`
+        : "No team members yet. Add them on the dashboard home page first.",
+    );
+  }
+  return m;
+}
+
 /**
- * Turns assignee_id / assignee name into the stored pair. Returns undefined when the
- * input doesn't touch the assignee.
+ * Turns assignee_ids / assignees / assignee_id / assignee into the stored fields.
+ * Returns undefined when the input doesn't touch assignees.
  */
-async function resolveAssignee(input: TaskInput): Promise<{ assignee_id: string | null; assignee: string | null } | undefined> {
-  if (input.assignee_id !== undefined) {
-    if (!input.assignee_id) return { assignee_id: null, assignee: null };
-    const m = check(await db().from("dash_team_members").select("id, name").eq("id", input.assignee_id).maybeSingle()) as
-      | Pick<TeamMember, "id" | "name">
-      | null;
-    if (!m) throw new UserError("Team member not found");
-    return { assignee_id: m.id, assignee: m.name };
-  }
-  if (input.assignee !== undefined) {
-    const name = input.assignee?.trim();
-    if (!name) return { assignee_id: null, assignee: null };
-    const team = await listTeam();
-    const m = team.find((x) => x.name.toLowerCase() === name.toLowerCase()) ?? team.find((x) => x.name.toLowerCase().startsWith(name.toLowerCase()));
-    if (!m) {
-      throw new UserError(
-        team.length
-          ? `"${name}" is not on the team. Team members: ${team.map((x) => x.name).join(", ")}.`
-          : "No team members yet. Add them on the dashboard home page first.",
-      );
+async function resolveAssignee(input: TaskInput): Promise<AssigneeFields | undefined> {
+  let ids: string[] | undefined;
+  let names: string[] | undefined;
+  if (input.assignee_ids !== undefined) ids = input.assignee_ids;
+  else if (input.assignees !== undefined) names = input.assignees;
+  else if (input.assignee_id !== undefined) ids = input.assignee_id ? [input.assignee_id] : [];
+  else if (input.assignee !== undefined) names = input.assignee?.trim() ? [input.assignee] : [];
+  else return undefined;
+
+  const team = await listTeam(true);
+  let members: TeamMember[];
+  if (ids) {
+    members = Array.from(new Set(ids.filter(Boolean))).map((id) => {
+      const m = team.find((x) => x.id === id);
+      if (!m) throw new UserError("Team member not found");
+      return m;
+    });
+  } else {
+    const active = team.filter((m) => m.active);
+    members = [];
+    for (const n of names!.filter((x) => x.trim())) {
+      const m = findByName(active, n);
+      if (!members.includes(m)) members.push(m);
     }
-    return { assignee_id: m.id, assignee: m.name };
   }
-  return undefined;
+  return assigneeFields(members);
+}
+
+/** Recompute the stored names (or drop a member) on every task that has this member. */
+async function syncMemberOnTasks(memberId: string, remove: boolean): Promise<void> {
+  const [tasks, team] = await Promise.all([
+    db().from("dash_tasks").select("id, assignee_ids").contains("assignee_ids", [memberId]).then(check) as Promise<
+      Pick<Task, "id" | "assignee_ids">[]
+    >,
+    listTeam(true),
+  ]);
+  for (const t of tasks) {
+    const ids = remove ? t.assignee_ids.filter((x) => x !== memberId) : t.assignee_ids;
+    const members = ids.map((id) => team.find((m) => m.id === id)).filter((m): m is TeamMember => !!m && m.id !== (remove ? memberId : ""));
+    check(await db().from("dash_tasks").update(assigneeFields(members)).eq("id", t.id));
+  }
 }
 
 async function insertTask(
@@ -485,7 +529,7 @@ async function insertTask(
   input: TaskInput & { title: string; created_by: string },
 ): Promise<Task> {
   const status = input.status ?? "todo";
-  const who = (await resolveAssignee(input)) ?? { assignee_id: null, assignee: null };
+  const who = (await resolveAssignee(input)) ?? assigneeFields([]);
   return check(
     await db()
       .from("dash_tasks")
@@ -545,6 +589,66 @@ export async function upsertTask(slug: string, input: TaskInput, actor: "ai" | "
 export async function deleteTask(slug: string, id: string): Promise<void> {
   const ws = await requireWorkspace(slug);
   check(await db().from("dash_tasks").delete().eq("id", id).eq("workspace_id", ws.id));
+}
+
+export interface BulkTaskPatch {
+  status?: TaskStatus;
+  /** Add this team member to every selected task. */
+  add_assignee_id?: string;
+  /** Remove everyone assigned. */
+  clear_assignees?: boolean;
+  due_date?: string | null;
+}
+
+/** Apply the same change to several tasks. Tasks moving column go to the end of it, in the given order. */
+export async function bulkUpdateTasks(slug: string, ids: string[], input: BulkTaskPatch): Promise<number> {
+  const ws = await requireWorkspace(slug);
+  const unique = Array.from(new Set(ids));
+  if (!unique.length) throw new UserError("Select at least one task");
+  if (unique.length > 200) throw new UserError("Update at most 200 tasks at a time");
+  if (input.status && !TASK_STATUSES.includes(input.status)) throw new UserError("status must be backlog, todo, in_progress, or done");
+  const tasks = check(await db().from("dash_tasks").select("*").eq("workspace_id", ws.id).in("id", unique)) as Task[];
+  if (tasks.length !== unique.length) throw new UserError("Some tasks weren't found in this workspace. Refresh and try again.");
+
+  const now = new Date().toISOString();
+  const base: Record<string, unknown> = { updated_at: now };
+  if (input.due_date !== undefined) base.due_date = input.due_date || null;
+  if (input.clear_assignees) Object.assign(base, assigneeFields([]));
+
+  const team = input.add_assignee_id ? await listTeam(true) : [];
+  const adding = input.add_assignee_id ? team.find((m) => m.id === input.add_assignee_id) : undefined;
+  if (input.add_assignee_id && !adding) throw new UserError("Team member not found");
+
+  const ordered = unique.map((id) => tasks.find((t) => t.id === id)!);
+  let sort = input.status ? await nextSortOrder(ws.id, input.status) : 0;
+  const perTask = !!adding || !!input.status;
+
+  if (!perTask) {
+    if (Object.keys(base).length > 1) check(await db().from("dash_tasks").update(base).in("id", unique));
+    return unique.length;
+  }
+  for (const t of ordered) {
+    const patch: Record<string, unknown> = { ...base };
+    if (adding && !t.assignee_ids.includes(adding.id)) {
+      const members = [...t.assignee_ids, adding.id]
+        .map((id) => team.find((m) => m.id === id))
+        .filter((m): m is TeamMember => !!m);
+      Object.assign(patch, assigneeFields(members));
+    }
+    if (input.status && input.status !== t.status) {
+      Object.assign(patch, { status: input.status, sort_order: sort++, completed_at: input.status === "done" ? now : null });
+    }
+    if (Object.keys(patch).length > 1) check(await db().from("dash_tasks").update(patch).eq("id", t.id));
+  }
+  return unique.length;
+}
+
+export async function bulkDeleteTasks(slug: string, ids: string[]): Promise<number> {
+  const ws = await requireWorkspace(slug);
+  const unique = Array.from(new Set(ids));
+  if (!unique.length) throw new UserError("Select at least one task");
+  check(await db().from("dash_tasks").delete().eq("workspace_id", ws.id).in("id", unique));
+  return unique.length;
 }
 
 // ---------- Weekly reports ----------
@@ -665,7 +769,7 @@ export async function upsertTeamMember(input: TeamMemberInput): Promise<TeamMemb
   if (input.id) {
     const m = check(await db().from("dash_team_members").update(patch).eq("id", input.id).select().single()) as TeamMember;
     // Keep the display name on tasks in sync after a rename.
-    if (patch.name) check(await db().from("dash_tasks").update({ assignee: m.name }).eq("assignee_id", m.id));
+    if (patch.name) await syncMemberOnTasks(m.id, false);
     return m;
   }
   if (!patch.name) throw new UserError("Name is required");
@@ -677,7 +781,7 @@ export async function upsertTeamMember(input: TeamMemberInput): Promise<TeamMemb
 }
 
 export async function deleteTeamMember(id: string): Promise<void> {
-  check(await db().from("dash_tasks").update({ assignee: null }).eq("assignee_id", id));
+  await syncMemberOnTasks(id, true);
   check(await db().from("dash_team_members").delete().eq("id", id));
 }
 

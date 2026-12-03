@@ -81,8 +81,11 @@ export interface Task {
   description: string;
   status: TaskStatus;
   /** Display name, kept in sync with the team member. */
+  /** Display names of all assignees, joined with ", ". */
   assignee: string | null;
+  /** First assignee; kept for older readers. Use assignee_ids. */
   assignee_id: string | null;
+  assignee_ids: string[];
   due_date: string | null;
   requirement_id: string | null;
   sort_order: number;

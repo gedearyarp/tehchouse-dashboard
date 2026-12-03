@@ -116,7 +116,7 @@ export function buildMcpServer(): McpServer {
             id: t.id,
             title: t.title,
             status: t.status,
-            assignee: t.assignee,
+            assignees: t.assignee ? t.assignee.split(", ") : [],
             due_date: t.due_date,
             requirement_id: t.requirement_id,
             completed_at: t.completed_at,
@@ -234,7 +234,11 @@ export function buildMcpServer(): McpServer {
         title: z.string().optional(),
         description: z.string().optional(),
         status: z.enum(["backlog", "todo", "in_progress", "done"]).optional(),
-        assignee: z.string().optional().describe("Team member name from list_team. Empty string unassigns."),
+        assignees: z
+          .array(z.string())
+          .optional()
+          .describe("Team member names from list_team. Replaces everyone assigned; an empty list unassigns."),
+        assignee: z.string().optional().describe("Single team member name (older form). Empty string unassigns."),
         due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("YYYY-MM-DD"),
         requirement_id: z.string().uuid().optional(),
       },
@@ -259,7 +263,7 @@ export function buildMcpServer(): McpServer {
         return team.map((m) => ({
           name: m.name,
           role: m.role,
-          open_tasks: overview.openTasks.filter((t) => t.assignee_id === m.id).length,
+          open_tasks: overview.openTasks.filter((t) => t.assignee_ids.includes(m.id)).length,
         }));
       }),
   );
