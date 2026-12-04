@@ -129,7 +129,7 @@ export default async function DevPage({
             title="Objectives and key results"
             description={
               requirements.length
-                ? `${objectives.length} objectives, ${requirements.length} key results: ${draft} waiting for client review, ${revisi} with change requests, ${confirmed} confirmed${workspace.signoff ? `. Signed off by ${workspace.signoff.name}.` : "."}`
+                ? `${objectives.length} objectives and ${requirements.length} key results. The client approves each key result; linked Kanban tasks drive progress.${workspace.signoff ? ` Signed off by ${workspace.signoff.name}.` : ""}`
                 : "No OKRs yet."
             }
             actions={<ViewModeToggle />}

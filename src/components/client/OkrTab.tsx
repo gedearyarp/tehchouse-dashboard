@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 import { Check, PenLine } from "lucide-react";
-import { STATUS_CLASS, STATUS_LABEL } from "@/lib/constants";
 import { RichText } from "@/components/RichText";
 import type { Objective, Requirement, Review, Signoff } from "@/lib/types";
 import type { KrProgress, ProgressMap } from "@/lib/okr";
@@ -60,29 +59,14 @@ export function OkrTab({
         </p>
       </div>
 
-      <div className="no-print mb-8 grid grid-cols-3 border border-line bg-surface/80">
-        <Stat label="Needs review" value={count("draft")} tone={count("draft") ? "text-ink" : "text-ink-4"} />
-        <Stat label="Changes requested" value={count("revisi")} tone={count("revisi") ? "text-orange" : "text-ink-4"} border />
-        <Stat label="Confirmed" value={count("confirmed")} tone={count("confirmed") ? "text-blue" : "text-ink-4"} border />
-      </div>
-
       <OkrTable
         objectives={objectives}
         requirements={requirements}
         progress={progress}
-        statusLabel="Your review"
-        renderStatus={(kr, toggle, open) => (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`tag ${STATUS_CLASS[kr.status]}`}>{STATUS_LABEL[kr.status]}</span>
-            {isChanged(kr) && <span className="tag border-line-strong text-ink-2">Updated</span>}
-            {kr.status === "draft" && !open && (
-              <button className="no-print text-xs text-orange underline-offset-2 hover:underline" onClick={toggle}>
-                Review
-              </button>
-            )}
-          </div>
+        audience="client"
+        renderDetails={(kr) => (
+          <KeyResultDetails slug={slug} req={kr} review={latestReview.get(kr.id)} progress={progress.kr[kr.id]} changed={isChanged(kr)} preview={preview} />
         )}
-        renderDetails={(kr) => <KeyResultDetails slug={slug} req={kr} review={latestReview.get(kr.id)} progress={progress.kr[kr.id]} preview={preview} />}
       />
 
       {requirements.length > 0 && (
@@ -99,26 +83,20 @@ export function OkrTab({
   );
 }
 
-function Stat({ label, value, tone, border }: { label: string; value: number; tone: string; border?: boolean }) {
-  return (
-    <div className={`px-4 py-4 sm:px-6 sm:py-5 ${border ? "border-l border-line" : ""}`}>
-      <p className={`font-heading text-2xl font-bold sm:text-3xl ${tone}`}>{value}</p>
-      <p className="mt-1 text-xs text-ink-3">{label}</p>
-    </div>
-  );
-}
 
 function KeyResultDetails({
   slug,
   req,
   review,
   progress,
+  changed,
   preview,
 }: {
   slug: string;
   req: Requirement;
   review?: Review;
   progress?: KrProgress;
+  changed: boolean;
   preview?: boolean;
 }) {
   const { ensureReviewer } = useReviewer();
@@ -142,7 +120,8 @@ function KeyResultDetails({
   };
 
   return (
-    <div className="border-l-2 border-line-strong pl-4">
+    <div>
+      {changed && <p className="mb-2 text-xs text-orange">Updated since your sign-off</p>}
       {progress && progress.total > 0 && !progress.manual && (
         <p className="mb-2 text-xs text-ink-4">
           {progress.done} of {progress.total} build task{progress.total === 1 ? "" : "s"} done

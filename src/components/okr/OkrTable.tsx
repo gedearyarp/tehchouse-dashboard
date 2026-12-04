@@ -1,204 +1,285 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronDown, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
-import type { Objective, Requirement } from "@/lib/types";
+import { useEffect, useRef, useState } from "react";
+import { ChevronRight, MoreHorizontal } from "lucide-react";
+import type { Objective, Requirement, RequirementStatus } from "@/lib/types";
 import type { ProgressMap } from "@/lib/okr";
 import { MemberBadge } from "@/components/MemberBadge";
 import { formatRange, groupByObjective } from "@/components/client/format";
 
 export type Owner = { id: string; name: string; color: string | null };
 
-/** Google-style score: 0.0 to 1.0. */
-export function ScoreChip({ value, title }: { value: number | null; title?: string }) {
-  if (value === null) {
+const STATUS_TEXT: Record<RequirementStatus, { client: string; team: string; dot: string }> = {
+  draft: { client: "Needs your review", team: "Waiting for client", dot: "bg-orange" },
+  revisi: { client: "Changes requested", team: "Changes requested", dot: "bg-danger" },
+  confirmed: { client: "Approved", team: "Approved", dot: "bg-blue" },
+};
+
+export function StatusText({ status, audience }: { status: RequirementStatus; audience: "client" | "team" }) {
+  const s = STATUS_TEXT[status];
+  return (
+    <span className="inline-flex items-center gap-2 text-sm whitespace-nowrap text-ink-2">
+      <span className={`h-2 w-2 shrink-0 rounded-full ${s.dot}`} aria-hidden="true" />
+      {s[audience]}
+    </span>
+  );
+}
+
+/** Thin bar with a percentage; "Not started" when there's nothing to measure. */
+function Progress({ value, title }: { value: number | null; title?: string }) {
+  if (value === null || value === 0) {
     return (
-      <span className="inline-flex h-7 min-w-[46px] items-center justify-center border border-line-strong px-2 font-mono text-xs text-ink-4" title={title ?? "Nothing to measure yet"}>
-        0.0
+      <span className="text-sm text-ink-4" title={title}>
+        Not started
       </span>
     );
   }
-  const score = (value / 100).toFixed(1);
-  const tone = value >= 100 ? "border-blue/50 bg-blue/15 text-blue" : value > 0 ? "border-orange/40 bg-orange/10 text-orange" : "border-line-strong text-ink-3";
   return (
-    <span className={`inline-flex h-7 min-w-[46px] items-center justify-center border px-2 font-mono text-xs ${tone}`} title={title ?? `${value}% done`}>
-      {score}
+    <span className="flex items-center gap-2.5" title={title}>
+      <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-line-strong" aria-hidden="true">
+        <span className={`absolute inset-y-0 left-0 rounded-full ${value >= 100 ? "bg-blue" : "bg-orange"}`} style={{ width: `${value}%` }} />
+      </span>
+      <span className={`text-sm tabular-nums ${value >= 100 ? "text-blue" : "text-ink-2"}`}>{value}%</span>
     </span>
   );
 }
 
 function Owners({ owners }: { owners?: Owner[] }) {
-  if (!owners?.length) return <span className="text-xs text-ink-4">None yet</span>;
+  if (!owners?.length) return null;
   return (
-    <span className="flex items-center gap-2" title={owners.map((o) => o.name).join(", ")}>
-      <span className="flex -space-x-1">
-        {owners.slice(0, 4).map((o) => (
-          <MemberBadge key={o.id} name={o.name} color={o.color} />
-        ))}
-      </span>
-      {owners.length === 1 && <span className="truncate text-xs text-ink-2">{owners[0].name.split(" ")[0]}</span>}
-      {owners.length > 4 && <span className="text-xs text-ink-4">+{owners.length - 4}</span>}
+    <span className="flex -space-x-1" title={owners.map((o) => o.name).join(", ")}>
+      {owners.slice(0, 4).map((o) => (
+        <MemberBadge key={o.id} name={o.name} color={o.color} />
+      ))}
     </span>
   );
 }
 
+/** Small "more" menu for row actions, so they don't crowd every row. */
+export function RowMenu({ label, items }: { label: string; items: { label: string; onClick: () => void; danger?: boolean }[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        className="inline-flex h-8 w-8 items-center justify-center text-ink-3 transition-colors hover:bg-white/[0.06] hover:text-ink"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <MoreHorizontal size={16} />
+      </button>
+      {open && (
+        <div role="menu" className="absolute top-full right-0 z-30 mt-1 min-w-[180px] border border-line-strong bg-surface py-1 shadow-xl shadow-black/40">
+          {items.map((it) => (
+            <button
+              key={it.label}
+              role="menuitem"
+              className={`block w-full px-3 py-2 text-left text-sm hover:bg-white/[0.06] ${it.danger ? "text-danger" : "text-ink"}`}
+              onClick={() => {
+                setOpen(false);
+                it.onClick();
+              }}
+            >
+              {it.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type Filter = "all" | RequirementStatus;
+
 /**
- * OKRs as a table: O1 with KR1, KR2 under it, a score per row, and details that open per key result.
- * The client and the team pass their own status cells and detail panels.
+ * OKRs as a list: each objective (O1, O2) with its key results (KR1, KR2) underneath.
+ * Click a key result to open its details. The client and the team pass their own details panel.
  */
 export function OkrTable({
   objectives,
   requirements,
   progress,
   owners,
-  renderStatus,
+  audience,
   renderDetails,
-  renderObjectiveActions,
+  renderObjectiveMenu,
+  renderObjectiveSlot,
   renderObjectiveFooter,
-  statusLabel = "Status",
-  openIds,
 }: {
   objectives: Objective[];
   requirements: Requirement[];
   progress: ProgressMap;
   /** Team only: people working on each key result, from linked tasks. */
   owners?: Record<string, Owner[]>;
-  renderStatus: (kr: Requirement, toggle: () => void, open: boolean) => React.ReactNode;
+  audience: "client" | "team";
   renderDetails: (kr: Requirement) => React.ReactNode;
-  renderObjectiveActions?: (o: Objective) => React.ReactNode;
+  renderObjectiveMenu?: (o: Objective) => React.ReactNode;
+  /** Shown under the objective title, e.g. an edit form. */
+  renderObjectiveSlot?: (o: Objective) => React.ReactNode;
   renderObjectiveFooter?: (o: Objective) => React.ReactNode;
-  statusLabel?: string;
-  /** Key results open on first render, e.g. ones waiting for review. */
-  openIds?: string[];
 }) {
-  const groups = groupByObjective(objectives, requirements);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const [open, setOpen] = useState<Set<string>>(new Set(openIds ?? []));
-  const withOwners = !!owners;
-  const cols = withOwners
-    ? "md:grid-cols-[64px_minmax(0,1fr)_150px_64px_150px]"
-    : "md:grid-cols-[64px_minmax(0,1fr)_64px_150px]";
-
-  const toggleSet = (set: Set<string>, id: string) => {
+  const groups = groupByObjective(objectives, requirements);
+  const count = (s: RequirementStatus) => requirements.filter((r) => r.status === s).length;
+  const filters: { key: Filter; label: string; n: number }[] = [
+    { key: "all", label: "All", n: requirements.length },
+    { key: "draft", label: audience === "client" ? "Needs your review" : "Waiting for client", n: count("draft") },
+    { key: "revisi", label: "Changes requested", n: count("revisi") },
+    { key: "confirmed", label: "Approved", n: count("confirmed") },
+  ];
+  const toggle = (set: Set<string>, id: string) => {
     const next = new Set(set);
     if (next.has(id)) next.delete(id);
     else next.add(id);
     return next;
   };
+  const withOwners = !!owners;
+  // Title | owners | progress | status
+  const cols = withOwners ? "md:grid-cols-[minmax(0,1fr)_88px_128px_170px]" : "md:grid-cols-[minmax(0,1fr)_128px_170px]";
   const allOpen = requirements.length > 0 && requirements.every((r) => open.has(r.id));
 
   return (
     <div>
-      <div className="mb-3 flex items-center justify-end">
+      <div className="no-print mb-5 flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-line">
+        {filters.map((f) => (
+          <button
+            key={f.key}
+            onClick={() => setFilter(f.key)}
+            aria-pressed={filter === f.key}
+            className={`-mb-px border-b-2 px-3 py-2.5 text-sm transition-colors ${
+              filter === f.key ? "border-orange text-ink" : "border-transparent text-ink-3 hover:text-ink"
+            }`}
+          >
+            {f.label}
+            <span className={`ml-1.5 tabular-nums ${filter === f.key ? "text-ink-2" : "text-ink-4"}`}>{f.n}</span>
+          </button>
+        ))}
+        <span className="flex-1" />
         <button
-          className="btn-ghost text-sm"
-          onClick={() => {
-            setCollapsed(new Set());
-            setOpen(allOpen ? new Set() : new Set(requirements.map((r) => r.id)));
-          }}
+          className="px-2 py-2.5 text-sm text-ink-3 hover:text-ink"
+          onClick={() => setOpen(allOpen ? new Set() : new Set(requirements.map((r) => r.id)))}
         >
-          {allOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}
-          {allOpen ? "Hide all details" : "Show all details"}
+          {allOpen ? "Collapse all" : "Expand all"}
         </button>
       </div>
 
-      <div className="border border-line bg-surface/80">
-        {/* Column headings */}
-        <div className={`hidden border-b border-line px-4 py-3 text-xs text-ink-3 md:grid md:gap-4 ${cols}`}>
-          <span />
-          <span>Objectives / Key results</span>
-          {withOwners && <span>Owners</span>}
-          <span>Score</span>
-          <span>{statusLabel}</span>
-        </div>
+      {filter !== "all" && !groups.some((g) => g.items.some((k) => k.status === filter)) && (
+        <p className="border border-dashed border-line p-6 text-sm text-ink-3">Nothing here right now.</p>
+      )}
 
+      <div className="space-y-6">
         {groups.map((g, gi) => {
           const o = g.objective;
           const key = o?.id ?? "loose";
+          const items = filter === "all" ? g.items : g.items.filter((k) => k.status === filter);
+          if (filter !== "all" && items.length === 0) return null;
           const isCollapsed = collapsed.has(key);
           const range = o ? formatRange(o.start_date, o.end_date) : null;
+          const value = o ? (progress.objective[o.id]?.value ?? null) : null;
           const objOwners = withOwners
             ? Array.from(new Map(g.items.flatMap((k) => owners?.[k.id] ?? []).map((p) => [p.id, p])).values())
             : undefined;
+
           return (
-            <section key={key} className="border-b border-line last:border-b-0" aria-labelledby={`obj-${key}`}>
-              {/* Objective row */}
-              <div className={`grid grid-cols-[52px_minmax(0,1fr)] gap-x-3 gap-y-3 bg-surface-2/70 px-4 py-4 md:gap-4 ${cols}`}>
+            <section key={key} className="border border-line bg-surface/80" aria-labelledby={`obj-${key}`}>
+              {/* Objective */}
+              <div className="flex items-start gap-3 px-4 py-4 sm:px-5">
                 <button
-                  className="flex items-start gap-1.5 pt-0.5 text-left text-ink-3 hover:text-ink"
-                  onClick={() => setCollapsed((c) => toggleSet(c, key))}
+                  onClick={() => setCollapsed((c) => toggle(c, key))}
                   aria-expanded={!isCollapsed}
-                  aria-label={isCollapsed ? `Show key results for ${g.title}` : `Hide key results for ${g.title}`}
+                  aria-label={isCollapsed ? "Show key results" : "Hide key results"}
+                  className="mt-1 text-ink-3 hover:text-ink"
                 >
-                  <ChevronDown size={16} className={`mt-0.5 shrink-0 transition-transform ${isCollapsed ? "-rotate-90" : ""}`} />
-                  <span className="font-heading text-sm font-bold tracking-wide text-ink">{o ? `O${gi + 1}` : "O"}</span>
+                  <ChevronRight size={18} className={`transition-transform ${isCollapsed ? "" : "rotate-90"}`} />
                 </button>
-                <div className="min-w-0">
-                  <h2 id={`obj-${key}`} className="font-heading text-lg leading-snug font-semibold text-ink">
-                    {g.title}
-                  </h2>
-                  {o?.description && <p className="mt-1 max-w-[70ch] text-sm leading-relaxed text-ink-3">{o.description}</p>}
-                  <p className="mt-1.5 flex flex-wrap gap-x-3 text-xs text-ink-4">
-                    <span>
-                      {g.items.length} key result{g.items.length === 1 ? "" : "s"}
-                    </span>
-                    {range && <span className="text-ink-3">{range}</span>}
-                  </p>
-                  {o && renderObjectiveActions && <div className="mt-2">{renderObjectiveActions(o)}</div>}
-                </div>
-                <div className="col-span-2 flex flex-wrap items-center gap-3 md:contents">
+                <div className={`grid min-w-0 flex-1 gap-x-6 gap-y-2 ${cols}`}>
+                  <div className="min-w-0">
+                    <h2 id={`obj-${key}`} className="font-heading text-lg leading-snug font-semibold text-ink">
+                      <span className="mr-2 text-orange">O{gi + 1}</span>
+                      {g.title}
+                    </h2>
+                    {o?.description && <p className="mt-1 max-w-[72ch] text-sm leading-relaxed text-ink-3">{o.description}</p>}
+                    {range && <p className="mt-1.5 text-xs text-ink-3">{range}</p>}
+                    {o && renderObjectiveSlot?.(o)}
+                  </div>
                   {withOwners && (
-                    <div className="md:pt-0.5">
+                    <div className="hidden md:block md:pt-1">
                       <Owners owners={objOwners} />
                     </div>
                   )}
-                  <div className="md:pt-0.5">
-                    <ScoreChip value={o ? (progress.objective[o.id]?.value ?? null) : null} />
+                  <div className="md:pt-1">
+                    <Progress value={value} />
                   </div>
-                  <span className="hidden md:block" />
+                  <div className="hidden md:block" />
                 </div>
+                {o && renderObjectiveMenu && <div className="-mt-0.5 -mr-1">{renderObjectiveMenu(o)}</div>}
               </div>
 
-              {/* Key result rows */}
+              {/* Key results */}
               {!isCollapsed && (
-                <div className="divide-y divide-line">
-                  {g.items.map((kr, ki) => {
+                <ul className="border-t border-line">
+                  {items.map((kr) => {
+                    const index = g.items.indexOf(kr) + 1;
                     const isOpen = open.has(kr.id);
-                    const toggle = () => setOpen((s) => toggleSet(s, kr.id));
                     const p = progress.kr[kr.id];
+                    const progressTitle = p ? (p.manual ? "Set by hand" : p.total ? `${p.done} of ${p.total} tasks done` : "No tasks linked yet") : undefined;
                     return (
-                      <article key={kr.id} className="px-4 py-4">
-                        <div className={`grid grid-cols-[52px_minmax(0,1fr)] gap-x-3 gap-y-3 md:gap-4 ${cols}`}>
-                          <span className="pt-0.5 pl-1.5 font-heading text-sm font-semibold tracking-wide text-ink-3 md:pl-[22px]">KR{ki + 1}</span>
-                          <div className="min-w-0">
-                            <h3 className="text-[15px] leading-snug font-medium text-ink">{kr.title}</h3>
-                            <button className="mt-1.5 inline-flex items-center gap-1 text-xs text-ink-3 hover:text-ink" onClick={toggle} aria-expanded={isOpen}>
-                              <ChevronDown size={13} className={`transition-transform ${isOpen ? "rotate-180" : ""}`} />
-                              {isOpen ? "Hide details" : "Show details"}
-                            </button>
-                          </div>
-                          <div className="col-span-2 flex flex-wrap items-center gap-3 md:contents">
+                      <li key={kr.id} className="border-b border-line last:border-b-0">
+                        <button
+                          className={`flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-white/[0.03] sm:px-5 ${isOpen ? "bg-white/[0.03]" : ""}`}
+                          onClick={() => setOpen((s) => toggle(s, kr.id))}
+                          aria-expanded={isOpen}
+                        >
+                          <ChevronRight size={16} className={`mt-0.5 shrink-0 text-ink-4 transition-transform ${isOpen ? "rotate-90" : ""}`} />
+                          <span className={`grid min-w-0 flex-1 gap-x-6 gap-y-1.5 ${cols}`}>
+                            <span className="min-w-0 text-[15px] leading-snug text-ink">
+                              <span className="mr-2 text-sm font-medium text-ink-3">KR{index}</span>
+                              {kr.title}
+                            </span>
                             {withOwners && (
-                              <div className="md:pt-0.5">
+                              <span className="hidden md:block">
                                 <Owners owners={owners?.[kr.id]} />
-                              </div>
+                              </span>
                             )}
-                            <div className="md:pt-0.5">
-                              <ScoreChip
-                                value={p?.value ?? null}
-                                title={p ? (p.manual ? `${p.value}%, set by hand` : p.total ? `${p.done} of ${p.total} linked tasks done` : "No linked tasks yet") : undefined}
-                              />
-                            </div>
-                            <div className="md:pt-0.5">{renderStatus(kr, toggle, isOpen)}</div>
-                          </div>
-                        </div>
+                            <span className="flex flex-wrap items-center gap-x-5 gap-y-1 md:contents">
+                              <span>
+                                <Progress value={p?.value ?? null} title={progressTitle} />
+                              </span>
+                              <span>
+                                <StatusText status={kr.status} audience={audience} />
+                              </span>
+                            </span>
+                          </span>
+                        </button>
                         {/* Closed details still print, so the PDF has the full scope. */}
-                        <div className={`mt-4 md:ml-[80px] ${isOpen ? "" : "hidden print:block"}`}>{renderDetails(kr)}</div>
-                      </article>
+                        <div className={`px-4 pb-5 sm:px-5 ${isOpen ? "bg-white/[0.03]" : "hidden print:block"}`}>
+                          <div className="ml-7">{renderDetails(kr)}</div>
+                        </div>
+                      </li>
                     );
                   })}
-                  {o && renderObjectiveFooter && <div className="px-4 py-3 md:pl-[100px]">{renderObjectiveFooter(o)}</div>}
-                </div>
+                  {o && renderObjectiveFooter && filter === "all" && <li className="px-4 py-2 sm:px-5">{renderObjectiveFooter(o)}</li>}
+                </ul>
               )}
             </section>
           );

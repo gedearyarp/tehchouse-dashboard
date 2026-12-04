@@ -1,14 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarDays, Pencil, Plus } from "lucide-react";
-import { STATUS_CLASS, STATUS_LABEL } from "@/lib/constants";
+import { Lock, Pencil, Plus } from "lucide-react";
 import { RichText } from "@/components/RichText";
 import type { Meeting, Objective, Requirement, Review } from "@/lib/types";
 import type { KrProgress, ProgressMap } from "@/lib/okr";
 import { removeObjective, removeRequirement, saveObjective, saveRequirement } from "@/app/[slug]/actions";
 import { formatDate } from "@/components/client/format";
-import { OkrTable, type Owner } from "@/components/okr/OkrTable";
+import { OkrTable, RowMenu, type Owner } from "@/components/okr/OkrTable";
 import { DeleteButton, useAction } from "./DevPanels";
 
 export function DevOkrs({
@@ -31,6 +30,7 @@ export function DevOkrs({
   const [addingObjective, setAddingObjective] = useState(false);
   const [addingKrTo, setAddingKrTo] = useState<string | null>(null);
   const [editingObjective, setEditingObjective] = useState<string | null>(null);
+  const [deletingObjective, setDeletingObjective] = useState<string | null>(null);
   const latest = new Map<string, Review>();
   for (const rv of reviews) if (!latest.has(rv.requirement_id)) latest.set(rv.requirement_id, rv);
   const meetingTitle = new Map(meetings.map((m) => [m.id, m.title]));
@@ -60,8 +60,7 @@ export function DevOkrs({
           requirements={requirements}
           progress={progress}
           owners={owners}
-          statusLabel="Client review"
-          renderStatus={(kr) => <span className={`tag ${STATUS_CLASS[kr.status]}`}>{STATUS_LABEL[kr.status]}</span>}
+          audience="team"
           renderDetails={(kr) => (
             <DevKeyResultDetails
               slug={slug}
@@ -72,12 +71,25 @@ export function DevOkrs({
               source={kr.source_meeting_id ? meetingTitle.get(kr.source_meeting_id) : undefined}
             />
           )}
-          renderObjectiveActions={(o) =>
+          renderObjectiveMenu={(o) => (
+            <RowMenu
+              label={`Actions for ${o.title}`}
+              items={[
+                { label: "Edit objective", onClick: () => setEditingObjective(o.id) },
+                { label: o.start_date || o.end_date ? "Change dates" : "Add dates", onClick: () => setEditingObjective(o.id) },
+                { label: "Add key result", onClick: () => setAddingKrTo(o.id) },
+                { label: "Delete objective", onClick: () => setDeletingObjective(o.id), danger: true },
+              ]}
+            />
+          )}
+          renderObjectiveSlot={(o) =>
             editingObjective === o.id ? (
-              <ObjectiveForm slug={slug} objective={o} onDone={() => setEditingObjective(null)} />
-            ) : (
-              <ObjectiveActions slug={slug} objective={o} onEdit={() => setEditingObjective(o.id)} />
-            )
+              <div className="mt-4">
+                <ObjectiveForm slug={slug} objective={o} onDone={() => setEditingObjective(null)} />
+              </div>
+            ) : deletingObjective === o.id ? (
+              <ConfirmDeleteObjective slug={slug} objective={o} onDone={() => setDeletingObjective(null)} />
+            ) : null
           }
           renderObjectiveFooter={(o) =>
             addingKrTo === o.id ? (
@@ -94,20 +106,20 @@ export function DevOkrs({
   );
 }
 
-function ObjectiveActions({ slug, objective, onEdit }: { slug: string; objective: Objective; onEdit: () => void }) {
+function ConfirmDeleteObjective({ slug, objective, onDone }: { slug: string; objective: Objective; onDone: () => void }) {
   const { pending, err, run } = useAction();
   return (
-    <div className="flex flex-wrap items-center gap-1 text-xs">
-      <button className="btn-ghost -ml-2 text-xs" onClick={onEdit}>
-        <Pencil size={13} /> Edit objective
-      </button>
-      {!objective.start_date && !objective.end_date && (
-        <button className="btn-ghost text-xs text-ink-3" onClick={onEdit}>
-          <CalendarDays size={13} /> Add dates
+    <div className="mt-3 border-l-2 border-danger pl-3 text-sm">
+      <p className="text-ink-2">Delete this objective? Only objectives without key results can be deleted.</p>
+      <div className="mt-2 flex gap-2">
+        <button className="btn-ghost text-danger" disabled={pending} onClick={() => run(() => removeObjective(slug, objective.id), onDone)}>
+          Delete
         </button>
-      )}
-      <DeleteButton disabled={pending} onConfirm={() => run(() => removeObjective(slug, objective.id))} />
-      {err && <p className="w-full text-sm text-danger">{err}</p>}
+        <button className="btn-ghost" onClick={onDone}>
+          Keep
+        </button>
+      </div>
+      {err && <p className="mt-1 text-danger">{err}</p>}
     </div>
   );
 }
@@ -204,7 +216,7 @@ function DevKeyResultDetails({
     return <KeyResultForm slug={slug} req={req} objectives={objectives} objectiveId={req.objective_id} onDone={() => setEditing(false)} />;
   }
   return (
-    <div className="border-l-2 border-line-strong pl-4">
+    <div>
       {progress && (
         <p className="mb-2 text-xs text-ink-4">
           {progress.manual
@@ -220,8 +232,10 @@ function DevKeyResultDetails({
         <p className="text-sm text-ink-4">No description.</p>
       )}
       {req.tech_notes && (
-        <div className="mt-4 border-l-2 border-blue/60 bg-bg/60 px-4 py-3">
-          <p className="label-mono text-blue">Tech notes</p>
+        <div className="mt-4 border border-line bg-bg/60 px-4 py-3">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-ink-3">
+            <Lock size={12} aria-hidden="true" /> Tech notes, team only
+          </p>
           <p className="mt-1.5 font-mono text-xs leading-relaxed whitespace-pre-wrap text-ink-2">{req.tech_notes}</p>
         </div>
       )}
