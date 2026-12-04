@@ -45,6 +45,17 @@ export default async function DevPage({
   const { workspace, objectives, requirements, links, reviews, questions, documents, meetings, tasks, weeklyReports } = bundle;
   const tab: Tab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : "okrs";
   const progress = progressMap(objectives, requirements, tasks);
+  // Owners of a key result = everyone assigned to its linked tasks.
+  const memberById = new Map(team.map((m) => [m.id, m]));
+  const krOwners: Record<string, { id: string; name: string; color: string | null }[]> = {};
+  for (const t of tasks) {
+    if (!t.requirement_id) continue;
+    const list = (krOwners[t.requirement_id] ??= []);
+    for (const id of t.assignee_ids) {
+      const m = memberById.get(id);
+      if (m && !list.some((x) => x.id === id)) list.push({ id: m.id, name: m.name, color: m.color });
+    }
+  }
   // The client preview uses exactly what the client page gets.
   const cv = toClientView(bundle);
   const clientName = workspace.client_name;
@@ -86,7 +97,7 @@ export default async function DevPage({
     <ViewModeProvider>
     <ReviewerProvider>
     <TabsProvider initial={tab} tabs={TABS} defaultTab="okrs">
-      <Shell clientName={workspace.client_name} mode="dev" items={items} active={tab} footer={footer} wideTabs={["kanban", "timeline"]} railTabs={["okrs"]}>
+      <Shell clientName={workspace.client_name} mode="dev" items={items} active={tab} footer={footer} wideTabs={["kanban", "timeline", "okrs"]}>
         <TabPanel tab="overview">
           <PageHeader
             label="[ Overview ]"
@@ -125,7 +136,7 @@ export default async function DevPage({
           />
           <ViewSwitch
             clientName={clientName}
-            team={<DevOkrs slug={slug} objectives={objectives} requirements={requirements} reviews={reviews} meetings={meetings} progress={progress} />}
+            team={<DevOkrs slug={slug} objectives={objectives} requirements={requirements} reviews={reviews} meetings={meetings} progress={progress} owners={krOwners} />}
             client={
               <OkrTab
                 slug={slug}

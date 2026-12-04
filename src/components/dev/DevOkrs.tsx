@@ -7,9 +7,8 @@ import { RichText } from "@/components/RichText";
 import type { Meeting, Objective, Requirement, Review } from "@/lib/types";
 import type { KrProgress, ProgressMap } from "@/lib/okr";
 import { removeObjective, removeRequirement, saveObjective, saveRequirement } from "@/app/[slug]/actions";
-import { formatDate, formatRange, groupByObjective, moduleAnchor } from "@/components/client/format";
-import { ModuleLayout } from "@/components/client/ModuleNav";
-import { ProgressBar } from "@/components/client/Progress";
+import { formatDate } from "@/components/client/format";
+import { OkrTable, type Owner } from "@/components/okr/OkrTable";
 import { DeleteButton, useAction } from "./DevPanels";
 
 export function DevOkrs({
@@ -19,6 +18,7 @@ export function DevOkrs({
   reviews,
   meetings,
   progress,
+  owners,
 }: {
   slug: string;
   objectives: Objective[];
@@ -26,116 +26,89 @@ export function DevOkrs({
   reviews: Review[];
   meetings: Meeting[];
   progress: ProgressMap;
+  owners: Record<string, Owner[]>;
 }) {
   const [addingObjective, setAddingObjective] = useState(false);
   const [addingKrTo, setAddingKrTo] = useState<string | null>(null);
+  const [editingObjective, setEditingObjective] = useState<string | null>(null);
   const latest = new Map<string, Review>();
   for (const rv of reviews) if (!latest.has(rv.requirement_id)) latest.set(rv.requirement_id, rv);
   const meetingTitle = new Map(meetings.map((m) => [m.id, m.title]));
-  const groups = groupByObjective(objectives, requirements);
 
   return (
-    <ModuleLayout
-      modules={groups.map((g) => ({
-        module: g.title,
-        total: g.items.length,
-        confirmed: g.items.filter((r) => r.status === "confirmed").length,
-        changes: g.items.filter((r) => r.status === "revisi").length,
-      }))}
-      top={
-        <div className="mb-8">
-          {addingObjective ? (
-            <ObjectiveForm slug={slug} onDone={() => setAddingObjective(false)} />
-          ) : (
-            <button className="btn-primary" onClick={() => setAddingObjective(true)}>
-              <Plus size={15} /> Add objective
-            </button>
-          )}
-        </div>
-      }
-    >
-      {groups.length === 0 && !addingObjective && (
-        <div className="panel text-sm leading-relaxed text-ink-2">
-          No OKRs yet. Start with an objective (the outcome you&apos;re after), then add the key results that show it&apos;s done.
-          You can also save a meeting transcript and ask Claude to draft them.
-        </div>
-      )}
-
-      <div className="space-y-14">
-        {groups.map((g) => (
-          <section key={g.objective?.id ?? "loose"} id={moduleAnchor(g.title)} className="scroll-mt-20">
-            {g.objective ? (
-              <ObjectiveHeader slug={slug} objective={g.objective} progress={progress.objective[g.objective.id]?.value ?? null} krCount={g.items.length} />
-            ) : (
-              <h2 className="mb-4 font-heading text-xl font-semibold">{g.title}</h2>
-            )}
-
-            {g.items.length > 0 && (
-              <div className="divide-y divide-line border border-line bg-surface/80">
-                {g.items.map((r) => (
-                  <DevKeyResult
-                    key={r.id}
-                    slug={slug}
-                    req={r}
-                    review={latest.get(r.id)}
-                    objectives={objectives}
-                    progress={progress.kr[r.id]}
-                    source={r.source_meeting_id ? meetingTitle.get(r.source_meeting_id) : undefined}
-                  />
-                ))}
-              </div>
-            )}
-
-            {g.objective &&
-              (addingKrTo === g.objective.id ? (
-                <div className="mt-3">
-                  <KeyResultForm slug={slug} objectives={objectives} objectiveId={g.objective.id} onDone={() => setAddingKrTo(null)} />
-                </div>
-              ) : (
-                <button className="btn-ghost mt-3 text-sm" onClick={() => setAddingKrTo(g.objective!.id)}>
-                  <Plus size={14} /> Add key result
-                </button>
-              ))}
-          </section>
-        ))}
+    <div>
+      <div className="mb-6">
+        {addingObjective ? (
+          <ObjectiveForm slug={slug} onDone={() => setAddingObjective(false)} />
+        ) : (
+          <button className="btn-primary" onClick={() => setAddingObjective(true)}>
+            <Plus size={15} /> Add objective
+          </button>
+        )}
       </div>
-    </ModuleLayout>
+
+      {objectives.length === 0 && requirements.length === 0 ? (
+        !addingObjective && (
+          <div className="panel text-sm leading-relaxed text-ink-2">
+            No OKRs yet. Start with an objective (the outcome the client gets), then add key results that prove it&apos;s done. You can also save a
+            meeting transcript and ask Claude to draft them.
+          </div>
+        )
+      ) : (
+        <OkrTable
+          objectives={objectives}
+          requirements={requirements}
+          progress={progress}
+          owners={owners}
+          statusLabel="Client review"
+          renderStatus={(kr) => <span className={`tag ${STATUS_CLASS[kr.status]}`}>{STATUS_LABEL[kr.status]}</span>}
+          renderDetails={(kr) => (
+            <DevKeyResultDetails
+              slug={slug}
+              req={kr}
+              review={latest.get(kr.id)}
+              objectives={objectives}
+              progress={progress.kr[kr.id]}
+              source={kr.source_meeting_id ? meetingTitle.get(kr.source_meeting_id) : undefined}
+            />
+          )}
+          renderObjectiveActions={(o) =>
+            editingObjective === o.id ? (
+              <ObjectiveForm slug={slug} objective={o} onDone={() => setEditingObjective(null)} />
+            ) : (
+              <ObjectiveActions slug={slug} objective={o} onEdit={() => setEditingObjective(o.id)} />
+            )
+          }
+          renderObjectiveFooter={(o) =>
+            addingKrTo === o.id ? (
+              <KeyResultForm slug={slug} objectives={objectives} objectiveId={o.id} onDone={() => setAddingKrTo(null)} />
+            ) : (
+              <button className="btn-ghost text-sm" onClick={() => setAddingKrTo(o.id)}>
+                <Plus size={14} /> Add key result
+              </button>
+            )
+          }
+        />
+      )}
+    </div>
   );
 }
 
-function ObjectiveHeader({ slug, objective, progress, krCount }: { slug: string; objective: Objective; progress: number | null; krCount: number }) {
-  const [editing, setEditing] = useState(false);
+function ObjectiveActions({ slug, objective, onEdit }: { slug: string; objective: Objective; onEdit: () => void }) {
   const { pending, err, run } = useAction();
-  const range = formatRange(objective.start_date, objective.end_date);
-
-  if (editing) {
-    return (
-      <div className="mb-4">
-        <ObjectiveForm slug={slug} objective={objective} onDone={() => setEditing(false)} />
-      </div>
-    );
-  }
   return (
-    <header className="mb-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-3">
-        <span>Objective</span>
-        <span className={`inline-flex items-center gap-1 ${range ? "text-ink-2" : "text-ink-4"}`}>
-          <CalendarDays size={12} /> {range ?? "No dates yet"}
-        </span>
-        <span className="flex-1" />
-        <button className="btn-ghost text-xs" onClick={() => setEditing(true)}>
-          <Pencil size={13} /> Edit
+    <div className="flex flex-wrap items-center gap-1 text-xs">
+      <button className="btn-ghost -ml-2 text-xs" onClick={onEdit}>
+        <Pencil size={13} /> Edit objective
+      </button>
+      {!objective.start_date && !objective.end_date && (
+        <button className="btn-ghost text-xs text-ink-3" onClick={onEdit}>
+          <CalendarDays size={13} /> Add dates
         </button>
-        <DeleteButton disabled={pending} onConfirm={() => run(() => removeObjective(slug, objective.id))} />
-      </div>
-      <h2 className="mt-1 flex items-baseline gap-3 font-heading text-xl font-semibold">
-        <span className="font-mono text-sm font-normal text-orange">{"//"}</span>
-        {objective.title}
-      </h2>
-      {objective.description && <RichText text={objective.description} className="mt-2 max-w-[68ch] text-[15px] leading-relaxed text-ink-2" />}
-      {krCount > 0 && <ProgressBar value={progress} size="md" label={`Progress of ${objective.title}`} className="mt-3 max-w-[420px]" />}
-      {err && <p className="mt-2 text-sm text-danger">{err}</p>}
-    </header>
+      )}
+      <DeleteButton disabled={pending} onConfirm={() => run(() => removeObjective(slug, objective.id))} />
+      {err && <p className="w-full text-sm text-danger">{err}</p>}
+    </div>
   );
 }
 
@@ -210,7 +183,7 @@ function ObjectiveForm({ slug, objective, onDone }: { slug: string; objective?: 
   );
 }
 
-function DevKeyResult({
+function DevKeyResultDetails({
   slug,
   req,
   review,
@@ -228,31 +201,24 @@ function DevKeyResult({
   const [editing, setEditing] = useState(false);
   const { pending, err, run } = useAction();
   if (editing) {
-    return (
-      <div className="p-4 sm:p-5">
-        <KeyResultForm slug={slug} req={req} objectives={objectives} objectiveId={req.objective_id} onDone={() => setEditing(false)} />
-      </div>
-    );
+    return <KeyResultForm slug={slug} req={req} objectives={objectives} objectiveId={req.objective_id} onDone={() => setEditing(false)} />;
   }
   return (
-    <article className="p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <h3 className="min-w-0 flex-1 text-[16px] leading-snug font-semibold">{req.title}</h3>
-        <span className={`tag shrink-0 ${STATUS_CLASS[req.status]}`}>{STATUS_LABEL[req.status]}</span>
-      </div>
+    <div className="border-l-2 border-line-strong pl-4">
       {progress && (
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-          <ProgressBar value={progress.value} label={`Progress of ${req.title}`} className="w-full max-w-[320px]" />
-          <span className="text-xs text-ink-4">
-            {progress.manual
-              ? "Set by hand"
-              : progress.total
-                ? `${progress.done} of ${progress.total} linked task${progress.total === 1 ? "" : "s"} done`
-                : "No linked tasks yet"}
-          </span>
-        </div>
+        <p className="mb-2 text-xs text-ink-4">
+          {progress.manual
+            ? `Score set by hand (${progress.value}%)`
+            : progress.total
+              ? `${progress.done} of ${progress.total} linked task${progress.total === 1 ? "" : "s"} done`
+              : "No linked tasks yet. Link tasks on the Kanban to score this key result."}
+        </p>
       )}
-      {req.description && <RichText text={req.description} className="mt-3 max-w-[68ch] text-[15px] leading-relaxed text-ink-2" />}
+      {req.description ? (
+        <RichText text={req.description} className="max-w-[68ch] text-[15px] leading-relaxed text-ink-2" />
+      ) : (
+        <p className="text-sm text-ink-4">No description.</p>
+      )}
       {req.tech_notes && (
         <div className="mt-4 border-l-2 border-blue/60 bg-bg/60 px-4 py-3">
           <p className="label-mono text-blue">Tech notes</p>
@@ -279,7 +245,7 @@ function DevKeyResult({
         <DeleteButton disabled={pending} onConfirm={() => run(() => removeRequirement(slug, req.id))} />
       </div>
       {err && <p className="mt-2 text-sm text-danger">{err}</p>}
-    </article>
+    </div>
   );
 }
 

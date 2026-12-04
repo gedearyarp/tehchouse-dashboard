@@ -79,7 +79,7 @@ export default async function ClientPage({
   return (
     <ReviewerProvider>
       <TabsProvider initial={tab} tabs={TABS}>
-        <Shell clientName={workspace.client_name} mode="client" items={items} active={tab} railTabs={["okrs"]} footer={<ReviewerBadge />}>
+        <Shell clientName={workspace.client_name} mode="client" items={items} active={tab} footer={<ReviewerBadge />} wideTabs={["okrs", "timeline"]}>
           <TabPanel tab="overview">
             <PageHeader label="[ Overview ]" title={workspace.client_name} />
             <OverviewTab

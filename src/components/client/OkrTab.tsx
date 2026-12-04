@@ -8,9 +8,8 @@ import type { Objective, Requirement, Review, Signoff } from "@/lib/types";
 import type { KrProgress, ProgressMap } from "@/lib/okr";
 import { reviewRequirement, signOff } from "@/app/[slug]/actions";
 import { useReviewer } from "@/components/ReviewerProvider";
-import { formatDate, formatRange, groupByObjective, moduleAnchor } from "./format";
-import { ModuleLayout } from "./ModuleNav";
-import { ProgressBar } from "./Progress";
+import { formatDate } from "./format";
+import { OkrTable } from "@/components/okr/OkrTable";
 
 export function OkrTab({
   slug,
@@ -38,7 +37,6 @@ export function OkrTab({
   for (const rv of reviews) if (!latestReview.has(rv.requirement_id)) latestReview.set(rv.requirement_id, rv);
   const isChanged = (r: Requirement) => !!signoff && new Date(r.updated_at) > new Date(signoff.at);
   const changedAfterSignoff = requirements.filter(isChanged).length;
-  const groups = groupByObjective(objectives, requirements);
 
   if (requirements.length === 0 && objectives.length === 0) {
     return (
@@ -62,74 +60,41 @@ export function OkrTab({
         </p>
       </div>
 
-      <ModuleLayout
-        modules={groups.map((g) => ({
-          module: g.title,
-          total: g.items.length,
-          confirmed: g.items.filter((r) => r.status === "confirmed").length,
-          changes: g.items.filter((r) => r.status === "revisi").length,
-        }))}
-        top={
-          <div className="no-print mb-10 grid grid-cols-3 border border-line bg-surface/80">
-            <Stat label="Needs review" value={count("draft")} tone={count("draft") ? "text-ink" : "text-ink-4"} />
-            <Stat label="Changes requested" value={count("revisi")} tone={count("revisi") ? "text-orange" : "text-ink-4"} border />
-            <Stat label="Confirmed" value={count("confirmed")} tone={count("confirmed") ? "text-blue" : "text-ink-4"} border />
-          </div>
-        }
-      >
-        <div className="space-y-14">
-          {groups.map((g) => {
-            const o = g.objective;
-            const op = o ? progress.objective[o.id] : undefined;
-            const range = o ? formatRange(o.start_date, o.end_date) : null;
-            return (
-              <section key={o?.id ?? "loose"} id={moduleAnchor(g.title)} className="scroll-mt-20">
-                <header className="mb-4">
-                  <p className="text-xs text-ink-3">
-                    Objective{range ? <span className="text-ink-2"> / {range}</span> : null}
-                  </p>
-                  <h2 className="mt-1 flex items-baseline gap-3 font-heading text-xl font-semibold">
-                    <span className="font-mono text-sm font-normal text-orange">{"//"}</span>
-                    {g.title}
-                  </h2>
-                  {o?.description && <RichText text={o.description} className="mt-2 max-w-[68ch] text-[15px] leading-relaxed text-ink-2" />}
-                  {op && op.value !== null && (
-                    <ProgressBar value={op.value} size="md" label={`Progress of ${g.title}`} className="mt-3 max-w-[420px]" />
-                  )}
-                </header>
-                {g.items.length ? (
-                  <div className="divide-y divide-line border border-line bg-surface/80">
-                    {g.items.map((r) => (
-                      <KeyResultRow
-                        key={r.id}
-                        slug={slug}
-                        req={r}
-                        review={latestReview.get(r.id)}
-                        changed={isChanged(r)}
-                        progress={progress.kr[r.id]}
-                        preview={preview}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <p className="border border-dashed border-line p-5 text-sm text-ink-3">Key results for this objective are coming soon.</p>
-                )}
-              </section>
-            );
-          })}
-        </div>
+      <div className="no-print mb-8 grid grid-cols-3 border border-line bg-surface/80">
+        <Stat label="Needs review" value={count("draft")} tone={count("draft") ? "text-ink" : "text-ink-4"} />
+        <Stat label="Changes requested" value={count("revisi")} tone={count("revisi") ? "text-orange" : "text-ink-4"} border />
+        <Stat label="Confirmed" value={count("confirmed")} tone={count("confirmed") ? "text-blue" : "text-ink-4"} border />
+      </div>
 
-        {requirements.length > 0 && (
-          <SignoffPanel
-            slug={slug}
-            signoff={signoff}
-            total={requirements.length}
-            confirmed={count("confirmed")}
-            changedAfterSignoff={changedAfterSignoff}
-            preview={preview}
-          />
+      <OkrTable
+        objectives={objectives}
+        requirements={requirements}
+        progress={progress}
+        statusLabel="Your review"
+        renderStatus={(kr, toggle, open) => (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`tag ${STATUS_CLASS[kr.status]}`}>{STATUS_LABEL[kr.status]}</span>
+            {isChanged(kr) && <span className="tag border-line-strong text-ink-2">Updated</span>}
+            {kr.status === "draft" && !open && (
+              <button className="no-print text-xs text-orange underline-offset-2 hover:underline" onClick={toggle}>
+                Review
+              </button>
+            )}
+          </div>
         )}
-      </ModuleLayout>
+        renderDetails={(kr) => <KeyResultDetails slug={slug} req={kr} review={latestReview.get(kr.id)} progress={progress.kr[kr.id]} preview={preview} />}
+      />
+
+      {requirements.length > 0 && (
+        <SignoffPanel
+          slug={slug}
+          signoff={signoff}
+          total={requirements.length}
+          confirmed={count("confirmed")}
+          changedAfterSignoff={changedAfterSignoff}
+          preview={preview}
+        />
+      )}
     </div>
   );
 }
@@ -143,18 +108,16 @@ function Stat({ label, value, tone, border }: { label: string; value: number; to
   );
 }
 
-function KeyResultRow({
+function KeyResultDetails({
   slug,
   req,
   review,
-  changed,
   progress,
   preview,
 }: {
   slug: string;
   req: Requirement;
   review?: Review;
-  changed: boolean;
   progress?: KrProgress;
   preview?: boolean;
 }) {
@@ -179,18 +142,17 @@ function KeyResultRow({
   };
 
   return (
-    <article className="p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <h3 className="min-w-0 flex-1 text-[16px] leading-snug font-semibold text-ink">{req.title}</h3>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {changed && <span className="tag border-line-strong text-ink-2">Updated</span>}
-          <span className={`tag ${STATUS_CLASS[req.status]}`}>{STATUS_LABEL[req.status]}</span>
-        </div>
-      </div>
-      {progress && (progress.value !== null || progress.total > 0) && (
-        <ProgressBar value={progress.value} label={`Progress of ${req.title}`} className="mt-3 max-w-[320px]" />
+    <div className="border-l-2 border-line-strong pl-4">
+      {progress && progress.total > 0 && !progress.manual && (
+        <p className="mb-2 text-xs text-ink-4">
+          {progress.done} of {progress.total} build task{progress.total === 1 ? "" : "s"} done
+        </p>
       )}
-      {req.description && <RichText text={req.description} className="mt-3 max-w-[68ch] text-[15px] leading-relaxed text-ink-2" />}
+      {req.description ? (
+        <RichText text={req.description} className="max-w-[68ch] text-[15px] leading-relaxed text-ink-2" />
+      ) : (
+        <p className="text-sm text-ink-4">No further details.</p>
+      )}
 
       {review && (
         <div className={`mt-4 text-xs ${review.action === "revisi" ? "border-l-2 border-orange pl-3" : ""}`}>
@@ -239,7 +201,7 @@ function KeyResultRow({
         )}
         {err && <p className="mt-2 text-sm text-danger">{err}</p>}
       </div>
-    </article>
+    </div>
   );
 }
 
