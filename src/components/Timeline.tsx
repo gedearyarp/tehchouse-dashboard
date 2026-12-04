@@ -77,10 +77,18 @@ export function Timeline({
     start = Math.min(start, today);
     end = Math.max(end, today);
   }
-  const s = fromDay(start);
-  start = Math.floor(Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), 1) / DAY);
-  const e = fromDay(end);
-  end = Math.floor(Date.UTC(e.getUTCFullYear(), e.getUTCMonth() + 1, 0) / DAY);
+  if (end - start <= 120) {
+    // Short projects: pad to whole weeks (Monday to Sunday) with a few days of air.
+    start -= 3;
+    while (fromDay(start).getUTCDay() !== 1) start--;
+    end += 3;
+    while (fromDay(end).getUTCDay() !== 0) end++;
+  } else {
+    const s = fromDay(start);
+    start = Math.floor(Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), 1) / DAY);
+    const e = fromDay(end);
+    end = Math.floor(Date.UTC(e.getUTCFullYear(), e.getUTCMonth() + 1, 0) / DAY);
+  }
   const span = end - start + 1;
   const pct = (d: number) => ((d - start) / span) * 100;
   const marks = ticks(start, end);
@@ -90,22 +98,22 @@ export function Timeline({
     <div className="space-y-10">
       {dated.length > 0 && (
         <div className="overflow-x-auto border border-line bg-surface/80">
-          <div className="min-w-[760px]">
+          <div className="min-w-[680px] sm:min-w-[760px]">
             {/* Header */}
-            <div className="grid grid-cols-[240px_minmax(0,1fr)] border-b border-line">
-              <div className="px-4 py-3 text-xs text-ink-3">Objective</div>
-              <div className="relative h-10">
+            <div className="grid grid-cols-[150px_minmax(0,1fr)] sm:grid-cols-[240px_minmax(0,1fr)] border-b border-line">
+              <div className="sticky left-0 z-20 bg-surface px-4 py-3 text-xs text-ink-3">Objective</div>
+              <div className="relative h-14">
                 {marks.map((t) => (
                   <span
                     key={t.day}
-                    className={`absolute top-3 -translate-x-0 pl-1.5 text-xs whitespace-nowrap ${t.major ? "text-ink-2" : "text-ink-4"}`}
+                    className={`absolute top-2.5 pl-1.5 text-xs whitespace-nowrap ${t.major ? "text-ink-2" : "text-ink-4"}`}
                     style={{ left: `${pct(t.day)}%` }}
                   >
                     {t.label}
                   </span>
                 ))}
                 {showToday && (
-                  <span className="absolute bottom-0 -translate-x-1/2 bg-orange px-1.5 py-0.5 font-mono text-[10px] text-bg" style={{ left: `${pct(today + 0.5)}%` }}>
+                  <span className="absolute bottom-1.5 -translate-x-1/2 bg-orange px-1.5 py-0.5 font-mono text-[10px] leading-none text-bg" style={{ left: `${pct(today + 0.5)}%` }}>
                     Today
                   </span>
                 )}
@@ -114,7 +122,7 @@ export function Timeline({
 
             {/* Rows */}
             <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 right-0 left-[240px]" aria-hidden="true">
+              <div className="pointer-events-none absolute inset-y-0 right-0 left-[150px] sm:left-[240px]" aria-hidden="true">
                 {marks.map((t) => (
                   <span key={t.day} className={`absolute inset-y-0 w-px ${t.major ? "bg-line-strong" : "bg-line"}`} style={{ left: `${pct(t.day)}%` }} />
                 ))}
@@ -167,8 +175,8 @@ function Row({
   const width = Math.max(pct(to + 1) - left, 0.8);
 
   return (
-    <div className="grid grid-cols-[240px_minmax(0,1fr)] border-b border-line last:border-b-0">
-      <div className="relative z-10 bg-surface px-4 py-3">
+    <div className="grid grid-cols-[150px_minmax(0,1fr)] sm:grid-cols-[240px_minmax(0,1fr)] border-b border-line last:border-b-0">
+      <div className="sticky left-0 z-10 bg-surface px-3 py-3 sm:px-4">
         <p className="text-sm leading-snug font-medium text-ink">{o.title}</p>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-ink-3">
           <span>{formatRange(o.start_date, o.end_date)}</span>

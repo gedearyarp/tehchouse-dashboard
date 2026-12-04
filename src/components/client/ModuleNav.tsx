@@ -85,7 +85,7 @@ export function ModuleLayout({
         {showNav && (
           <nav
             className="no-print mb-10 flex flex-wrap gap-2 xl:hidden"
-            aria-label="Jump to module"
+            aria-label="Jump to objective"
           >
             {modules.map((m) => (
               <a
@@ -107,9 +107,9 @@ export function ModuleLayout({
         <aside className="no-print hidden xl:block">
           <nav
             className="sticky top-10 max-h-[calc(100vh-5rem)] overflow-y-auto"
-            aria-label="Modules"
+            aria-label="Objectives"
           >
-            <p className="mb-3 pl-4 text-xs text-ink-3">Modules</p>
+            <p className="mb-3 pl-4 text-xs text-ink-3">Objectives</p>
             <ul className="border-l border-line">
               {modules.map((m) => {
                 const isActive = m.module === active;
