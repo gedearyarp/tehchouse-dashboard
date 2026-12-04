@@ -12,7 +12,9 @@ const INSTRUCTIONS = `TehcHouse client dashboard. One workspace per client.
 - Meeting flow: add_meeting (or use an existing meeting), get_workspace to see the current state, then update via upsert_objective, upsert_key_result, upsert_question, update_onboarding. Always set source_meeting_id on key results.
 - Every key result you write becomes "Needs review" and must be approved by the client. You cannot change confirmed key results; tell the team instead.
 - The dashboard is in English. Write all titles, descriptions, and questions in English, even if the meeting was in another language.
-- Key result descriptions are read by the client: plain business language, short, ideally ending with a "Done when:" list. Put technical detail in tech_notes.
+- Writing good OKRs: 4 to 7 objectives per project. An objective is an outcome for the client's business in plain words ("No site runs for long without a signed SPK"), never a feature or module name. Each objective has 2 to 4 key results; a key result is a checkable result with a number, deadline or pass/fail test ("Finance verifies every SPK within 1 working day"), never a task or a feature list.
+- Key result descriptions are read by the client, short, in this shape: "Includes:" bullets (the scope), "Done when:" bullets (UAT checks), and optionally one "To confirm: ..." line for an assumption the client approves with the key result. Put technical detail in tech_notes.
+- Things that aren't OKRs go to update_onboarding: out_of_scope (not included), needs_from_client (materials, access, decisions owed), key_terms (glossary).
 - Before adding, check get_workspace to avoid duplicates; update existing items by id.
 - Important links (upsert_link): Drive, Figma, repos, staging. client_visible defaults to false (team only).
 - Client details (update_onboarding): fields marked public are shown to the client; keep internal notes in the private fields.

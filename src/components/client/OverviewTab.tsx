@@ -38,7 +38,8 @@ export function OverviewTab({
   const base = basePath ?? `/${slug}`;
   const objectiveValues = Object.values(progress.objective).map((p) => p.value).filter((v): v is number => v !== null);
   const overall = objectiveValues.length ? Math.round(objectiveValues.reduce((a, v) => a + v, 0) / objectiveValues.length) : null;
-  const facts = DETAIL_FIELDS.filter((f) => f.public && f.key !== "project_summary" && details[f.key]);
+  const facts = DETAIL_FIELDS.filter((f) => f.public && !f.section && f.key !== "project_summary" && details[f.key]);
+  const sections = DETAIL_FIELDS.filter((f) => f.public && f.section && details[f.key]?.trim());
 
   return (
     <div className="space-y-12">
@@ -106,6 +107,15 @@ export function OverviewTab({
           <LinksList links={links} />
         </section>
       )}
+
+      {sections.map((f) => (
+        <section key={f.key}>
+          <h2 className="mb-4 font-heading text-xl font-semibold">{f.label}</h2>
+          <div className="border border-line bg-surface/80 px-5 py-4 sm:px-6 sm:py-5">
+            <RichText text={details[f.key]} className="max-w-[68ch] text-[15px] leading-relaxed text-ink-2" />
+          </div>
+        </section>
+      ))}
 
       {facts.length > 0 && (
         <section>
