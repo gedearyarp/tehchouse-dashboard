@@ -21,7 +21,7 @@ export function LinksList({ links }: { links: ImportantLink[] }) {
   return (
     <ul className="grid gap-px border border-line bg-line sm:grid-cols-2">
       {links.map((l) => (
-        <li key={l.id}>
+        <li key={l.id} className="sm:last:odd:col-span-2">
           <a
             href={l.url}
             target="_blank"
