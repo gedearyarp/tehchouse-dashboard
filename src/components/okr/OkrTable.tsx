@@ -131,7 +131,7 @@ export function OkrTable({
                   aria-label={isCollapsed ? `Show key results for ${g.title}` : `Hide key results for ${g.title}`}
                 >
                   <ChevronDown size={16} className={`mt-0.5 shrink-0 transition-transform ${isCollapsed ? "-rotate-90" : ""}`} />
-                  <span className="font-mono text-sm font-semibold text-ink">{o ? `O${gi + 1}` : "O"}</span>
+                  <span className="font-heading text-sm font-bold tracking-wide text-ink">{o ? `O${gi + 1}` : "O"}</span>
                 </button>
                 <div className="min-w-0">
                   <h2 id={`obj-${key}`} className="font-heading text-lg leading-snug font-semibold text-ink">
@@ -169,7 +169,7 @@ export function OkrTable({
                     return (
                       <article key={kr.id} className="px-4 py-4">
                         <div className={`grid grid-cols-[52px_minmax(0,1fr)] gap-x-3 gap-y-3 md:gap-4 ${cols}`}>
-                          <span className="pt-0.5 pl-1.5 font-mono text-sm text-ink-3 md:pl-[22px]">KR{ki + 1}</span>
+                          <span className="pt-0.5 pl-1.5 font-heading text-sm font-semibold tracking-wide text-ink-3 md:pl-[22px]">KR{ki + 1}</span>
                           <div className="min-w-0">
                             <h3 className="text-[15px] leading-snug font-medium text-ink">{kr.title}</h3>
                             <button className="mt-1.5 inline-flex items-center gap-1 text-xs text-ink-3 hover:text-ink" onClick={toggle} aria-expanded={isOpen}>
