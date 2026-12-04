@@ -160,7 +160,7 @@ export function OkrTable({
 
   return (
     <div>
-      <div className="no-print mb-5 flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-line">
+      <div className="no-print mb-5 flex items-center gap-x-1 overflow-x-auto border-b border-line whitespace-nowrap">
         {filters.map((f) => (
           <button
             key={f.key}
