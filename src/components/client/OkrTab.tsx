@@ -4,38 +4,48 @@ import { useState, useTransition } from "react";
 import { Check, PenLine } from "lucide-react";
 import { STATUS_CLASS, STATUS_LABEL } from "@/lib/constants";
 import { RichText } from "@/components/RichText";
-import type { Requirement, Review, Signoff } from "@/lib/types";
+import type { Objective, Requirement, Review, Signoff } from "@/lib/types";
+import type { KrProgress, ProgressMap } from "@/lib/okr";
 import { reviewRequirement, signOff } from "@/app/[slug]/actions";
 import { useReviewer } from "@/components/ReviewerProvider";
-import { formatDate, groupByModule, moduleAnchor } from "./format";
-import { ModuleLayout, summarizeModules } from "./ModuleNav";
+import { formatDate, formatRange, groupByObjective, moduleAnchor } from "./format";
+import { ModuleLayout } from "./ModuleNav";
+import { ProgressBar } from "./Progress";
 
-export function PrdTab({
+export function OkrTab({
   slug,
   clientName,
+  objectives,
   requirements,
   reviews,
   signoff,
+  progress,
+  preview,
 }: {
   slug: string;
   clientName: string;
+  objectives: Objective[];
+  /** Key results. */
   requirements: Requirement[];
   reviews: Review[];
   signoff: Signoff | null;
+  progress: ProgressMap;
+  /** Team preview from /dev: everything shows, nothing can be submitted. */
+  preview?: boolean;
 }) {
   const count = (s: Requirement["status"]) => requirements.filter((r) => r.status === s).length;
   const latestReview = new Map<string, Review>();
   for (const rv of reviews) if (!latestReview.has(rv.requirement_id)) latestReview.set(rv.requirement_id, rv);
   const isChanged = (r: Requirement) => !!signoff && new Date(r.updated_at) > new Date(signoff.at);
   const changedAfterSignoff = requirements.filter(isChanged).length;
-  const groups = groupByModule(requirements);
+  const groups = groupByObjective(objectives, requirements);
 
-  if (requirements.length === 0) {
+  if (requirements.length === 0 && objectives.length === 0) {
     return (
       <div className="panel">
-        <p className="font-heading text-lg font-semibold">We&apos;re drafting your requirements</p>
+        <p className="font-heading text-lg font-semibold">We&apos;re drafting your OKRs</p>
         <p className="mt-2 text-sm leading-relaxed text-ink-2">
-          Our team is turning our meeting notes into requirements. In the meantime, you can fill in the Onboarding tab.
+          Our team is turning our meeting notes into objectives and key results. They&apos;ll show up here for you to review.
         </p>
       </div>
     );
@@ -44,7 +54,7 @@ export function PrdTab({
   return (
     <div>
       <div className="print-only mb-8">
-        <p style={{ fontSize: 11, letterSpacing: "0.1em" }}>TEHCHOUSE / PRODUCT REQUIREMENTS</p>
+        <p style={{ fontSize: 11, letterSpacing: "0.1em" }}>TEHCHOUSE / OBJECTIVES AND KEY RESULTS</p>
         <h1 style={{ fontSize: 26, fontWeight: 700, marginTop: 6 }}>{clientName}</h1>
         <p style={{ fontSize: 12, marginTop: 4 }}>
           Printed {formatDate(new Date().toISOString())}
@@ -53,39 +63,72 @@ export function PrdTab({
       </div>
 
       <ModuleLayout
-        modules={summarizeModules(groups)}
+        modules={groups.map((g) => ({
+          module: g.title,
+          total: g.items.length,
+          confirmed: g.items.filter((r) => r.status === "confirmed").length,
+          changes: g.items.filter((r) => r.status === "revisi").length,
+        }))}
         top={
-      <div className="no-print mb-10 grid grid-cols-3 border border-line bg-surface/80">
-        <Stat label="Needs review" value={count("draft")} tone={count("draft") ? "text-ink" : "text-ink-4"} />
-        <Stat label="Changes requested" value={count("revisi")} tone={count("revisi") ? "text-orange" : "text-ink-4"} border />
-        <Stat label="Confirmed" value={count("confirmed")} tone={count("confirmed") ? "text-blue" : "text-ink-4"} border />
-      </div>
-
+          <div className="no-print mb-10 grid grid-cols-3 border border-line bg-surface/80">
+            <Stat label="Needs review" value={count("draft")} tone={count("draft") ? "text-ink" : "text-ink-4"} />
+            <Stat label="Changes requested" value={count("revisi")} tone={count("revisi") ? "text-orange" : "text-ink-4"} border />
+            <Stat label="Confirmed" value={count("confirmed")} tone={count("confirmed") ? "text-blue" : "text-ink-4"} border />
+          </div>
         }
       >
-      <div className="space-y-12">
-        {groups.map(([module, items]) => (
-          <section key={module} id={moduleAnchor(module)} className="scroll-mt-20">
-            <h2 className="mb-4 flex items-baseline gap-3 font-heading text-xl font-semibold">
-              <span className="font-mono text-sm font-normal text-orange">{"//"}</span>
-              {module}
-            </h2>
-            <div className="divide-y divide-line border border-line bg-surface/80">
-              {items.map((r) => (
-                <RequirementRow key={r.id} slug={slug} req={r} review={latestReview.get(r.id)} changed={isChanged(r)} />
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
+        <div className="space-y-14">
+          {groups.map((g) => {
+            const o = g.objective;
+            const op = o ? progress.objective[o.id] : undefined;
+            const range = o ? formatRange(o.start_date, o.end_date) : null;
+            return (
+              <section key={o?.id ?? "loose"} id={moduleAnchor(g.title)} className="scroll-mt-20">
+                <header className="mb-4">
+                  <p className="text-xs text-ink-3">
+                    Objective{range ? <span className="text-ink-2"> / {range}</span> : null}
+                  </p>
+                  <h2 className="mt-1 flex items-baseline gap-3 font-heading text-xl font-semibold">
+                    <span className="font-mono text-sm font-normal text-orange">{"//"}</span>
+                    {g.title}
+                  </h2>
+                  {o?.description && <RichText text={o.description} className="mt-2 max-w-[68ch] text-[15px] leading-relaxed text-ink-2" />}
+                  {op && op.value !== null && (
+                    <ProgressBar value={op.value} size="md" label={`Progress of ${g.title}`} className="mt-3 max-w-[420px]" />
+                  )}
+                </header>
+                {g.items.length ? (
+                  <div className="divide-y divide-line border border-line bg-surface/80">
+                    {g.items.map((r) => (
+                      <KeyResultRow
+                        key={r.id}
+                        slug={slug}
+                        req={r}
+                        review={latestReview.get(r.id)}
+                        changed={isChanged(r)}
+                        progress={progress.kr[r.id]}
+                        preview={preview}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="border border-dashed border-line p-5 text-sm text-ink-3">Key results for this objective are coming soon.</p>
+                )}
+              </section>
+            );
+          })}
+        </div>
 
-      <SignoffPanel
-        slug={slug}
-        signoff={signoff}
-        total={requirements.length}
-        confirmed={count("confirmed")}
-        changedAfterSignoff={changedAfterSignoff}
-      />
+        {requirements.length > 0 && (
+          <SignoffPanel
+            slug={slug}
+            signoff={signoff}
+            total={requirements.length}
+            confirmed={count("confirmed")}
+            changedAfterSignoff={changedAfterSignoff}
+            preview={preview}
+          />
+        )}
       </ModuleLayout>
     </div>
   );
@@ -100,16 +143,20 @@ function Stat({ label, value, tone, border }: { label: string; value: number; to
   );
 }
 
-function RequirementRow({
+function KeyResultRow({
   slug,
   req,
   review,
   changed,
+  progress,
+  preview,
 }: {
   slug: string;
   req: Requirement;
   review?: Review;
   changed: boolean;
+  progress?: KrProgress;
+  preview?: boolean;
 }) {
   const { ensureReviewer } = useReviewer();
   const [revising, setRevising] = useState(false);
@@ -118,6 +165,7 @@ function RequirementRow({
   const [err, setErr] = useState<string | null>(null);
 
   const act = async (action: "setuju" | "revisi") => {
+    if (preview) return;
     const r = await ensureReviewer();
     if (!r) return;
     start(async () => {
@@ -139,7 +187,10 @@ function RequirementRow({
           <span className={`tag ${STATUS_CLASS[req.status]}`}>{STATUS_LABEL[req.status]}</span>
         </div>
       </div>
-      {req.description && <RichText text={req.description} className="mt-2 max-w-[68ch] text-[15px] leading-relaxed text-ink-2" />}
+      {progress && (progress.value !== null || progress.total > 0) && (
+        <ProgressBar value={progress.value} label={`Progress of ${req.title}`} className="mt-3 max-w-[320px]" />
+      )}
+      {req.description && <RichText text={req.description} className="mt-3 max-w-[68ch] text-[15px] leading-relaxed text-ink-2" />}
 
       {review && (
         <div className={`mt-4 text-xs ${review.action === "revisi" ? "border-l-2 border-orange pl-3" : ""}`}>
@@ -174,17 +225,17 @@ function RequirementRow({
         ) : (
           req.status === "draft" && (
             <div className="mt-4 flex flex-wrap gap-2">
-              <button className="btn-primary" disabled={pending} onClick={() => act("setuju")}>
+              <button className="btn-primary" disabled={pending || preview} title={preview ? "Preview only" : undefined} onClick={() => act("setuju")}>
                 <Check size={15} /> {pending ? "Saving..." : "Approve"}
               </button>
-              <button className="btn-secondary" disabled={pending} onClick={() => setRevising(true)}>
+              <button className="btn-secondary" disabled={pending || preview} title={preview ? "Preview only" : undefined} onClick={() => setRevising(true)}>
                 <PenLine size={15} /> Request changes
               </button>
             </div>
           )
         )}
         {req.status === "revisi" && !revising && (
-          <p className="mt-3 text-xs text-ink-3">Our team is updating this item. We&apos;ll ask you to review it again.</p>
+          <p className="mt-3 text-xs text-ink-3">Our team is updating this key result. We&apos;ll ask you to review it again.</p>
         )}
         {err && <p className="mt-2 text-sm text-danger">{err}</p>}
       </div>
@@ -198,7 +249,9 @@ function SignoffPanel({
   total,
   confirmed,
   changedAfterSignoff,
+  preview,
 }: {
+  preview?: boolean;
   slug: string;
   signoff: Signoff | null;
   total: number;
@@ -214,6 +267,7 @@ function SignoffPanel({
   const done = !!signoff && !needsResign;
 
   const submit = async () => {
+    if (preview) return;
     const r = await ensureReviewer();
     if (!r) return;
     start(async () => {
@@ -230,7 +284,7 @@ function SignoffPanel({
       <p className="label-mono">[ Sign-off ]</p>
       {done ? (
         <>
-          <h2 className="mt-3 font-heading text-2xl font-bold">PRD signed off</h2>
+          <h2 className="mt-3 font-heading text-2xl font-bold">OKRs signed off</h2>
           <p className="mt-2 text-sm leading-relaxed text-ink-2">
             By {signoff.name}
             {signoff.title ? ` (${signoff.title})` : ""} on {formatDate(signoff.at)}. This version is the agreed project scope.
@@ -238,13 +292,13 @@ function SignoffPanel({
         </>
       ) : (
         <div className="no-print">
-          <h2 className="mt-3 font-heading text-2xl font-bold">{needsResign ? "Sign-off needed again" : "Approve the full PRD"}</h2>
+          <h2 className="mt-3 font-heading text-2xl font-bold">{needsResign ? "Sign-off needed again" : "Approve all OKRs"}</h2>
           <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-ink-2">
             {needsResign
-              ? `${changedAfterSignoff} item(s) changed after the last sign-off. Review the items marked "Updated", then sign off again.`
+              ? `${changedAfterSignoff} key result(s) changed after the last sign-off. Review the ones marked "Updated", then sign off again.`
               : ready
-                ? "Every item is confirmed. Signing off locks this version as the agreed project scope."
-                : `You can sign off once every item is confirmed. ${confirmed} of ${total} so far.`}
+                ? "Every key result is confirmed. Signing off locks this version as the agreed project scope."
+                : `You can sign off once every key result is confirmed. ${confirmed} of ${total} so far.`}
           </p>
           <div className="mt-5 h-[3px] w-full bg-line" aria-hidden="true">
             <div className="h-full bg-blue transition-[width] duration-300" style={{ width: `${(confirmed / total) * 100}%` }} />
@@ -262,8 +316,8 @@ function SignoffPanel({
               </div>
             </div>
           ) : (
-            <button className="btn-primary mt-6" disabled={!ready} onClick={() => setConfirming(true)}>
-              {needsResign ? "Sign off again" : "Sign off PRD"}
+            <button className="btn-primary mt-6" disabled={!ready || preview} onClick={() => setConfirming(true)}>
+              {needsResign ? "Sign off again" : "Sign off OKRs"}
             </button>
           )}
           {err && <p className="mt-3 text-sm text-danger">{err}</p>}

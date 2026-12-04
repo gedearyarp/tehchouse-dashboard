@@ -7,7 +7,9 @@ import { suggestSlug } from "./slug";
 import { MIN_WORKSPACE_PASSWORD, hashPassword } from "./workspace-auth";
 import type {
   DocumentRow,
+  ImportantLink,
   Meeting,
+  Objective,
   Question,
   Requirement,
   Review,
@@ -120,7 +122,10 @@ async function requireWorkspace(slug: string): Promise<Workspace> {
 
 export interface WorkspaceBundle {
   workspace: Workspace;
+  objectives: Objective[];
+  /** Key results. */
   requirements: Requirement[];
+  links: ImportantLink[];
   reviews: Review[];
   questions: Question[];
   documents: DocumentRow[];
@@ -136,15 +141,10 @@ export async function getWorkspaceBundle(
   const workspace = await getWorkspace(slug);
   if (!workspace) return null;
   const id = workspace.id;
-  const [requirements, reviews, questions, documents, meetings, tasks, weeklyReports] = await Promise.all([
-    db()
-      .from("dash_requirements")
-      .select("*")
-      .eq("workspace_id", id)
-      // Modules appear in the order of their first requirement, so sort_order alone sets the layout.
-      .order("sort_order")
-      .order("created_at")
-      .then(check),
+  const [objectives, requirements, links, reviews, questions, documents, meetings, tasks, weeklyReports] = await Promise.all([
+    db().from("dash_objectives").select("*").eq("workspace_id", id).order("sort_order").order("created_at").then(check),
+    db().from("dash_requirements").select("*").eq("workspace_id", id).order("sort_order").order("created_at").then(check),
+    db().from("dash_links").select("*").eq("workspace_id", id).order("sort_order").order("created_at").then(check),
     db().from("dash_reviews").select("*").eq("workspace_id", id).order("created_at", { ascending: false }).then(check),
     db().from("dash_questions").select("*").eq("workspace_id", id).order("created_at").then(check),
     db().from("dash_documents").select("*").eq("workspace_id", id).order("created_at", { ascending: false }).then(check),
@@ -156,7 +156,9 @@ export async function getWorkspaceBundle(
   ]);
   return {
     workspace,
+    objectives: objectives as Objective[],
     requirements: requirements as Requirement[],
+    links: links as ImportantLink[],
     reviews: reviews as Review[],
     questions: questions as Question[],
     documents: documents as DocumentRow[],
@@ -188,7 +190,13 @@ export async function updateOnboarding(slug: string, fields: Record<string, stri
 
 export interface RequirementInput {
   id?: string;
+  objective_id?: string;
+  /** Objective title (used by AI). Matched case-insensitively; created if missing. */
+  objective?: string;
+  /** Legacy name for `objective`. */
   module?: string;
+  /** 0 to 100, or null to go back to progress from linked tasks. */
+  progress_override?: number | null;
   title?: string;
   description?: string;
   tech_notes?: string;
@@ -207,8 +215,18 @@ export async function upsertRequirement(
 ): Promise<Requirement> {
   const ws = await requireWorkspace(slug);
   const patch: Record<string, unknown> = { updated_by: actor, updated_at: new Date().toISOString(), status: "draft" };
-  for (const key of ["module", "title", "description", "tech_notes", "sort_order", "source_meeting_id"] as const) {
+  for (const key of ["title", "description", "tech_notes", "sort_order", "source_meeting_id"] as const) {
     if (input[key] !== undefined) patch[key] = typeof input[key] === "string" ? (input[key] as string).trim() : input[key];
+  }
+  if (input.progress_override !== undefined) {
+    const v = input.progress_override;
+    if (v !== null && (!Number.isFinite(v) || v < 0 || v > 100)) throw new UserError("Progress must be between 0 and 100");
+    patch.progress_override = v === null ? null : Math.round(v);
+  }
+  const objective = await resolveObjective(ws.id, input, actor);
+  if (objective) {
+    patch.objective_id = objective.id;
+    patch.module = objective.title;
   }
 
   if (input.id) {
@@ -221,13 +239,19 @@ export async function upsertRequirement(
         `"${existing.title}" is already confirmed by the client, so AI can't change it. Ask the team to edit it on the /dev page so the client can approve it again.`,
       );
     }
-    // Perubahan yang hanya menyentuh catatan teknis tidak perlu approve ulang dari klien.
-    const onlyTech = Object.keys(input).every((k) => k === "id" || k === "tech_notes");
-    if (onlyTech) delete patch.status;
-    return check(await db().from("dash_requirements").update(patch).eq("id", existing.id).select().single()) as Requirement;
+    // Tech notes, progress and moving between objectives don't change what the client agreed to.
+    const internalOnly = Object.keys(input).every((k) =>
+      ["id", "tech_notes", "progress_override", "objective_id", "objective", "module", "sort_order"].includes(k),
+    );
+    if (internalOnly) delete patch.status;
+    const updated = check(await db().from("dash_requirements").update(patch).eq("id", existing.id).select().single()) as Requirement;
+    if (objective && objective.id !== existing.objective_id) {
+      check(await db().from("dash_tasks").update({ objective_id: objective.id }).eq("requirement_id", existing.id));
+    }
+    return updated;
   }
 
-  if (!input.module?.trim() || !input.title?.trim()) throw new UserError("module and title are required");
+  if (!objective || !input.title?.trim()) throw new UserError("objective and title are required");
   return check(
     await db()
       .from("dash_requirements")
@@ -235,6 +259,139 @@ export async function upsertRequirement(
       .select()
       .single(),
   ) as Requirement;
+}
+
+async function resolveObjective(workspaceId: string, input: RequirementInput, actor: string): Promise<Objective | null> {
+  if (input.objective_id) {
+    const o = check(
+      await db().from("dash_objectives").select("*").eq("id", input.objective_id).eq("workspace_id", workspaceId).maybeSingle(),
+    ) as Objective | null;
+    if (!o) throw new UserError("Objective not found in this workspace");
+    return o;
+  }
+  const title = (input.objective ?? input.module)?.trim();
+  if (!title) return null;
+  const all = check(await db().from("dash_objectives").select("*").eq("workspace_id", workspaceId)) as Objective[];
+  const found = all.find((o) => o.title.toLowerCase() === title.toLowerCase());
+  if (found) return found;
+  const sort = Math.max(0, ...all.map((o) => o.sort_order)) + 10;
+  return check(
+    await db().from("dash_objectives").insert({ workspace_id: workspaceId, title, sort_order: sort, updated_by: actor }).select().single(),
+  ) as Objective;
+}
+
+// ---------- Objectives ----------
+
+export interface ObjectiveInput {
+  id?: string;
+  title?: string;
+  description?: string;
+  /** YYYY-MM-DD, or null to clear. */
+  start_date?: string | null;
+  end_date?: string | null;
+  sort_order?: number;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export async function upsertObjective(slug: string, input: ObjectiveInput, actor: "ai" | "team"): Promise<Objective> {
+  const ws = await requireWorkspace(slug);
+  const patch: Record<string, unknown> = { updated_by: actor, updated_at: new Date().toISOString() };
+  if (input.title !== undefined) {
+    if (!input.title.trim()) throw new UserError("Objective title is required");
+    patch.title = input.title.trim();
+  }
+  if (input.description !== undefined) patch.description = input.description.trim();
+  for (const k of ["start_date", "end_date"] as const) {
+    if (input[k] === undefined) continue;
+    const v = input[k] || null;
+    if (v && !DATE_RE.test(v)) throw new UserError(`${k} must be YYYY-MM-DD`);
+    patch[k] = v;
+  }
+  if (input.sort_order !== undefined) patch.sort_order = input.sort_order;
+
+  if (input.id) {
+    const existing = check(
+      await db().from("dash_objectives").select("*").eq("id", input.id).eq("workspace_id", ws.id).maybeSingle(),
+    ) as Objective | null;
+    if (!existing) throw new UserError("Objective not found in this workspace");
+    const start = (patch.start_date !== undefined ? patch.start_date : existing.start_date) as string | null;
+    const end = (patch.end_date !== undefined ? patch.end_date : existing.end_date) as string | null;
+    if (start && end && end < start) throw new UserError("End date can't be before the start date");
+    const o = check(await db().from("dash_objectives").update(patch).eq("id", existing.id).select().single()) as Objective;
+    if (patch.title && patch.title !== existing.title) {
+      check(await db().from("dash_requirements").update({ module: o.title }).eq("objective_id", o.id));
+    }
+    return o;
+  }
+  if (!patch.title) throw new UserError("Objective title is required");
+  if (patch.start_date && patch.end_date && (patch.end_date as string) < (patch.start_date as string)) {
+    throw new UserError("End date can't be before the start date");
+  }
+  if (patch.sort_order === undefined) {
+    const last = check(
+      await db().from("dash_objectives").select("sort_order").eq("workspace_id", ws.id).order("sort_order", { ascending: false }).limit(1).maybeSingle(),
+    ) as { sort_order: number } | null;
+    patch.sort_order = (last?.sort_order ?? 0) + 10;
+  }
+  return check(await db().from("dash_objectives").insert({ ...patch, workspace_id: ws.id }).select().single()) as Objective;
+}
+
+export async function deleteObjective(slug: string, id: string): Promise<void> {
+  const ws = await requireWorkspace(slug);
+  const krs = check(await db().from("dash_requirements").select("id").eq("objective_id", id).eq("workspace_id", ws.id)) as { id: string }[];
+  if (krs.length) throw new UserError(`This objective still has ${krs.length} key result(s). Move or delete them first.`);
+  check(await db().from("dash_objectives").delete().eq("id", id).eq("workspace_id", ws.id));
+}
+
+// ---------- Important links ----------
+
+export interface LinkInput {
+  id?: string;
+  label?: string;
+  url?: string;
+  client_visible?: boolean;
+  sort_order?: number;
+}
+
+function normalizeUrl(raw: string): string {
+  const v = raw.trim();
+  const withScheme = /^[a-z]+:\/\//i.test(v) ? v : `https://${v}`;
+  let u: URL;
+  try {
+    u = new URL(withScheme);
+  } catch {
+    throw new UserError("Enter a valid link");
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new UserError("Links must start with http or https");
+  return u.toString();
+}
+
+export async function upsertLink(slug: string, input: LinkInput): Promise<ImportantLink> {
+  const ws = await requireWorkspace(slug);
+  const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (input.url !== undefined) patch.url = normalizeUrl(input.url);
+  if (input.label !== undefined) patch.label = input.label.trim();
+  if (input.client_visible !== undefined) patch.client_visible = input.client_visible;
+  if (input.sort_order !== undefined) patch.sort_order = input.sort_order;
+  if (input.id) {
+    if (patch.label === "") throw new UserError("Give the link a name");
+    return check(await db().from("dash_links").update(patch).eq("id", input.id).eq("workspace_id", ws.id).select().single()) as ImportantLink;
+  }
+  if (!patch.url) throw new UserError("Enter a link");
+  if (!patch.label) patch.label = new URL(patch.url as string).hostname.replace(/^www\./, "");
+  if (patch.sort_order === undefined) {
+    const last = check(
+      await db().from("dash_links").select("sort_order").eq("workspace_id", ws.id).order("sort_order", { ascending: false }).limit(1).maybeSingle(),
+    ) as { sort_order: number } | null;
+    patch.sort_order = (last?.sort_order ?? 0) + 10;
+  }
+  return check(await db().from("dash_links").insert({ ...patch, workspace_id: ws.id }).select().single()) as ImportantLink;
+}
+
+export async function deleteLink(slug: string, id: string): Promise<void> {
+  const ws = await requireWorkspace(slug);
+  check(await db().from("dash_links").delete().eq("id", id).eq("workspace_id", ws.id));
 }
 
 export async function deleteRequirement(slug: string, id: string): Promise<void> {
@@ -253,9 +410,9 @@ export async function reviewRequirement(
   if (!reviewer.name?.trim()) throw new UserError("Enter your name before reviewing");
   if (action === "revisi" && !comment?.trim()) throw new UserError("Describe what needs to change");
   const req = check(
-    await db().from("dash_requirements").select("id, title").eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
-  ) as { id: string; title: string } | null;
-  if (!req) throw new UserError("Requirement not found");
+    await db().from("dash_requirements").select("id, title, objective_id").eq("id", id).eq("workspace_id", ws.id).maybeSingle(),
+  ) as { id: string; title: string; objective_id: string | null } | null;
+  if (!req) throw new UserError("Key result not found");
   check(
     await db().from("dash_reviews").insert({
       workspace_id: ws.id,
@@ -278,6 +435,7 @@ export async function reviewRequirement(
       title: `Revise: ${req.title}`,
       description: `${reviewer.name.trim()}${reviewer.title?.trim() ? ` (${reviewer.title.trim()})` : ""} requested changes:\n${comment!.trim()}`,
       requirement_id: id,
+      objective_id: req.objective_id,
       created_by: "client",
     });
   }
@@ -287,9 +445,9 @@ export async function signOff(slug: string, reviewer: { name: string; title?: st
   const ws = await requireWorkspace(slug);
   if (!reviewer.name?.trim()) throw new UserError("Enter your name before signing off");
   const reqs = check(
-    await db().from("dash_requirements").select("*").eq("workspace_id", ws.id).order("module").order("sort_order"),
+    await db().from("dash_requirements").select("*").eq("workspace_id", ws.id).order("sort_order"),
   ) as Requirement[];
-  if (reqs.length === 0) throw new UserError("There are no requirements to sign off yet");
+  if (reqs.length === 0) throw new UserError("There are no key results to sign off yet");
   const pending = reqs.filter((r) => r.status !== "confirmed");
   if (pending.length) throw new UserError(`${pending.length} item(s) are not confirmed yet`);
   check(
@@ -434,7 +592,10 @@ export interface TaskInput {
   /** Team member name (used by AI). Resolved to a member; null clears. */
   assignee?: string | null;
   due_date?: string | null;
+  /** Key result to link; also sets the objective. */
   requirement_id?: string | null;
+  /** Objective to link when there's no key result. */
+  objective_id?: string | null;
   sort_order?: number;
 }
 
@@ -541,6 +702,7 @@ async function insertTask(
         ...who,
         due_date: input.due_date || null,
         requirement_id: input.requirement_id || null,
+        objective_id: input.objective_id || null,
         sort_order: input.sort_order ?? (await nextSortOrder(workspaceId, status)),
         completed_at: status === "done" ? new Date().toISOString() : null,
         created_by: input.created_by,
@@ -553,12 +715,7 @@ async function insertTask(
 export async function upsertTask(slug: string, input: TaskInput, actor: "ai" | "team"): Promise<Task> {
   const ws = await requireWorkspace(slug);
   if (input.status && !TASK_STATUSES.includes(input.status)) throw new UserError("status must be backlog, todo, in_progress, or done");
-  if (input.requirement_id) {
-    const r = check(
-      await db().from("dash_requirements").select("id").eq("id", input.requirement_id).eq("workspace_id", ws.id).maybeSingle(),
-    );
-    if (!r) throw new UserError("Linked requirement not found in this workspace");
-  }
+  input = await resolveTaskLink(ws.id, input);
   if (!input.id) {
     if (!input.title?.trim()) throw new UserError("Task title is required");
     return insertTask(ws.id, { ...input, title: input.title, created_by: actor });
@@ -577,6 +734,7 @@ export async function upsertTask(slug: string, input: TaskInput, actor: "ai" | "
   if (who) Object.assign(patch, who);
   if (input.due_date !== undefined) patch.due_date = input.due_date || null;
   if (input.requirement_id !== undefined) patch.requirement_id = input.requirement_id || null;
+  if (input.objective_id !== undefined) patch.objective_id = input.objective_id || null;
   if (input.sort_order !== undefined) patch.sort_order = input.sort_order;
   if (input.status !== undefined && input.status !== existing.status) {
     patch.status = input.status;
@@ -584,6 +742,28 @@ export async function upsertTask(slug: string, input: TaskInput, actor: "ai" | "
     if (input.sort_order === undefined) patch.sort_order = await nextSortOrder(ws.id, input.status);
   }
   return check(await db().from("dash_tasks").update(patch).eq("id", existing.id).select().single()) as Task;
+}
+
+/** Checks the linked key result or objective and fills in objective_id from the key result. */
+async function resolveTaskLink(workspaceId: string, input: TaskInput): Promise<TaskInput> {
+  if (input.requirement_id) {
+    const r = check(
+      await db().from("dash_requirements").select("id, objective_id").eq("id", input.requirement_id).eq("workspace_id", workspaceId).maybeSingle(),
+    ) as { id: string; objective_id: string | null } | null;
+    if (!r) throw new UserError("Linked key result not found in this workspace");
+    return { ...input, objective_id: r.objective_id };
+  }
+  if (input.objective_id) {
+    const o = check(
+      await db().from("dash_objectives").select("id").eq("id", input.objective_id).eq("workspace_id", workspaceId).maybeSingle(),
+    );
+    if (!o) throw new UserError("Linked objective not found in this workspace");
+    // Linking straight to an objective drops any key result link.
+    return { ...input, requirement_id: null };
+  }
+  // Clearing the key result while keeping no objective clears both.
+  if (input.requirement_id === null && input.objective_id === undefined) return { ...input, objective_id: null };
+  return input;
 }
 
 export async function deleteTask(slug: string, id: string): Promise<void> {
@@ -598,6 +778,8 @@ export interface BulkTaskPatch {
   /** Remove everyone assigned. */
   clear_assignees?: boolean;
   due_date?: string | null;
+  /** Link every task to this key result or objective; both null removes the link. */
+  link?: { requirement_id: string | null; objective_id: string | null };
 }
 
 /** Apply the same change to several tasks. Tasks moving column go to the end of it, in the given order. */
@@ -614,6 +796,11 @@ export async function bulkUpdateTasks(slug: string, ids: string[], input: BulkTa
   const base: Record<string, unknown> = { updated_at: now };
   if (input.due_date !== undefined) base.due_date = input.due_date || null;
   if (input.clear_assignees) Object.assign(base, assigneeFields([]));
+  if (input.link) {
+    const resolved = await resolveTaskLink(ws.id, { requirement_id: input.link.requirement_id, objective_id: input.link.objective_id });
+    base.requirement_id = resolved.requirement_id ?? null;
+    base.objective_id = resolved.objective_id ?? null;
+  }
 
   const team = input.add_assignee_id ? await listTeam(true) : [];
   const adding = input.add_assignee_id ? team.find((m) => m.id === input.add_assignee_id) : undefined;

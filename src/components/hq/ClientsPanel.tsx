@@ -317,7 +317,7 @@ function ClientRow({ c, origin }: { c: ClientSummary; origin: string }) {
           </a>
           <p className="mt-1 text-xs text-ink-4">
             Created {formatDate(w.created_at)}
-            {w.signoff ? ` / PRD signed off ${formatDate(w.signoff.at)}` : ""}
+            {w.signoff ? ` / OKRs signed off ${formatDate(w.signoff.at)}` : ""}
             {!w.archived && !c.hasPassword && <span className="text-orange"> / No client password yet</span>}
             {!w.archived && (
               <>
@@ -375,7 +375,7 @@ function ClientRow({ c, origin }: { c: ClientSummary; origin: string }) {
       <div className="mt-5 grid gap-6 sm:grid-cols-2">
         <div>
           <div className="flex items-baseline justify-between text-xs">
-            <span className="text-ink-3">Requirements confirmed</span>
+            <span className="text-ink-3">Key results confirmed</span>
             <span className="font-mono text-ink-2">
               {r.confirmed}/{r.total}
             </span>

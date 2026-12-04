@@ -4,12 +4,13 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useTabs } from "./Tabs";
-import { Building2, ChartBar, ClipboardList, FileCheck2, LayoutGrid, Menu, MessagesSquare, Newspaper, SquareKanban, Users, X, ExternalLink } from "lucide-react";
+import { Building2, ChartBar, ClipboardList, GanttChart, LayoutGrid, Menu, MessagesSquare, Newspaper, SquareKanban, Target, Users, X, ExternalLink } from "lucide-react";
 
 const ICONS = {
   overview: LayoutGrid,
   onboarding: ClipboardList,
-  prd: FileCheck2,
+  okrs: Target,
+  timeline: GanttChart,
   updates: Newspaper,
   kanban: SquareKanban,
   reports: Newspaper,
@@ -39,7 +40,7 @@ export function Shell({
   railTabs = [],
   children,
 }: {
-  /** Tabs with a right-hand rail (the requirements module list); wider on xl screens. */
+  /** Tabs with a right-hand rail (the OKR objective list); wider on xl screens. */
   railTabs?: string[];
   /** Tabs that use the wide content column (e.g. Kanban). */
   wideTabs?: string[];

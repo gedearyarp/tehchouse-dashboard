@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { CalendarDays, Check, Link2, ListChecks, Plus, Trash2, X } from "lucide-react";
+import { CalendarDays, Check, ListChecks, Plus, Target, Trash2, X } from "lucide-react";
 import { TASK_COLUMNS } from "@/lib/constants";
 import type { Requirement, Task, TaskStatus, TeamMember } from "@/lib/types";
 import { bulkDeleteTasksAction, bulkUpdateTasksAction, moveTask, removeTask, saveTask } from "@/app/[slug]/actions";
@@ -10,7 +10,41 @@ import { formatDate } from "@/components/client/format";
 import { MemberBadge } from "@/components/MemberBadge";
 import { AssigneePicker, AssigneesPicker } from "./AssigneePicker";
 
-type ReqLite = Pick<Requirement, "id" | "title" | "module">;
+type ReqLite = Pick<Requirement, "id" | "title" | "objective_id">;
+type ObjectiveLite = { id: string; title: string };
+
+/** Select value for a task's OKR link: "o:<objective id>", "k:<key result id>", or "" for none. */
+function linkValue(t: Pick<Task, "requirement_id" | "objective_id">) {
+  return t.requirement_id ? `k:${t.requirement_id}` : t.objective_id ? `o:${t.objective_id}` : "";
+}
+function parseLink(v: string, krs: ReqLite[]): { requirement_id: string | null; objective_id: string | null } {
+  if (v.startsWith("k:")) {
+    const kr = krs.find((k) => k.id === v.slice(2));
+    return { requirement_id: v.slice(2), objective_id: kr?.objective_id ?? null };
+  }
+  if (v.startsWith("o:")) return { requirement_id: null, objective_id: v.slice(2) };
+  return { requirement_id: null, objective_id: null };
+}
+
+/** Options grouped by objective: the objective itself, then its key results. */
+function OkrOptions({ objectives, requirements }: { objectives: ObjectiveLite[]; requirements: ReqLite[] }) {
+  return (
+    <>
+      {objectives.map((o) => (
+        <optgroup key={o.id} label={o.title}>
+          <option value={`o:${o.id}`}>{o.title} (whole objective)</option>
+          {requirements
+            .filter((k) => k.objective_id === o.id)
+            .map((k) => (
+              <option key={k.id} value={`k:${k.id}`}>
+                {k.title}
+              </option>
+            ))}
+        </optgroup>
+      ))}
+    </>
+  );
+}
 
 /** Left border in the first assignee's color. */
 function cardBorder(t: Task, members: Map<string, { color: string | null }>): React.CSSProperties | undefined {
@@ -32,15 +66,19 @@ type MemberLite = Pick<TeamMember, "id" | "name" | "role" | "active" | "color">;
 export function Kanban({
   slug,
   tasks,
+  objectives,
   requirements,
   team,
 }: {
   slug: string;
   tasks: Task[];
+  objectives: ObjectiveLite[];
   requirements: ReqLite[];
   team: MemberLite[];
 }) {
   const [local, setLocal] = useState(tasks);
+  /** "" = all, "none" = no OKR, "o:<id>" = an objective and its key results. */
+  const [okrFilter, setOkrFilter] = useState("");
   const [dragId, setDragId] = useState<string | null>(null);
   const [overCol, setOverCol] = useState<TaskStatus | null>(null);
   const [editing, setEditing] = useState<Task | null>(null);
@@ -68,7 +106,7 @@ export function Kanban({
   const toggleColumn = (ids: string[]) =>
     setSelected((sel) => (ids.every((id) => sel.includes(id)) ? sel.filter((id) => !ids.includes(id)) : [...sel, ...ids.filter((id) => !sel.includes(id))]));
 
-  const applyBulk = (patch: { status?: TaskStatus; add_assignee_id?: string; clear_assignees?: boolean; due_date?: string | null } | null) => {
+  const applyBulk = (patch: { status?: TaskStatus; add_assignee_id?: string; clear_assignees?: boolean; due_date?: string | null; link?: { requirement_id: string | null; objective_id: string | null } } | null) => {
     const ids = selected;
     if (!ids.length) return;
     const before = local;
@@ -89,6 +127,10 @@ export function Kanban({
             next.assignee = ids.map((id) => memberById.get(id)?.name).filter(Boolean).join(", ") || null;
           }
           if (patch.due_date !== undefined) next.due_date = patch.due_date;
+          if (patch.link) {
+            next.requirement_id = patch.link.requirement_id;
+            next.objective_id = patch.link.objective_id;
+          }
           if (patch.status && patch.status !== t.status) {
             next.status = patch.status;
             next.sort_order = sort++;
@@ -108,8 +150,11 @@ export function Kanban({
   };
 
   const reqById = useMemo(() => new Map(requirements.map((r) => [r.id, r])), [requirements]);
+  const objById = useMemo(() => new Map(objectives.map((o) => [o.id, o])), [objectives]);
+  const matchesFilter = (t: Task) =>
+    !okrFilter || (okrFilter === "none" ? !t.objective_id && !t.requirement_id : t.objective_id === okrFilter.slice(2));
   const memberById = useMemo(() => new Map(team.map((m) => [m.id, m])), [team]);
-  const byColumn = (status: TaskStatus) => sortTasks(local.filter((t) => t.status === status));
+  const byColumn = (status: TaskStatus) => sortTasks(local.filter((t) => t.status === status && matchesFilter(t)));
 
   const move = (id: string, status: TaskStatus, beforeId: string | null) => {
     const col = byColumn(status).filter((t) => t.id !== id);
@@ -150,6 +195,21 @@ export function Kanban({
           <button className="btn-ghost text-sm" onClick={() => setSelecting(true)} disabled={local.length === 0}>
             <ListChecks size={15} /> Select tasks
           </button>
+        )}
+        {objectives.length > 0 && (
+          <label className="ml-auto flex items-center gap-2 text-sm text-ink-3">
+            <Target size={14} aria-hidden="true" />
+            <span className="sr-only">Show tasks for</span>
+            <select className="input w-auto max-w-[280px] py-1.5 text-sm" value={okrFilter} onChange={(e) => setOkrFilter(e.target.value)}>
+              <option value="">All tasks</option>
+              <option value="none">Not linked to an OKR</option>
+              {objectives.map((o) => (
+                <option key={o.id} value={`o:${o.id}`}>
+                  {o.title}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
       </div>
       <div className="-mx-5 flex snap-x gap-4 overflow-x-auto px-5 pb-4 sm:mx-0 sm:px-0 xl:grid xl:grid-cols-4 xl:overflow-visible">
@@ -196,6 +256,7 @@ export function Kanban({
               <ul className="flex min-h-[120px] flex-1 flex-col gap-2 p-3">
                 {items.map((t) => {
                   const req = t.requirement_id ? reqById.get(t.requirement_id) : undefined;
+                  const obj = t.objective_id ? objById.get(t.objective_id) : req?.objective_id ? objById.get(req.objective_id) : undefined;
                   return (
                     <li
                       key={t.id}
@@ -240,11 +301,18 @@ export function Kanban({
                           </span>
                         )}
                         <p className={`text-sm leading-snug ${selecting ? "pr-6" : ""} ${t.status === "done" ? "text-ink-3" : "text-ink"}`}>{t.title}</p>
-                        {req && (
-                          <p className="mt-2 flex items-center gap-1.5 truncate text-xs text-ink-3">
-                            <Link2 size={12} className="shrink-0 text-ink-4" />
-                            <span className="truncate">
-                              {req.module} / {req.title}
+                        {(req || obj) && (
+                          <p className="mt-2 flex items-start gap-1.5 text-xs text-ink-3" title={[obj?.title, req?.title].filter(Boolean).join(" / ")}>
+                            <Target size={12} className="mt-px shrink-0 text-ink-4" />
+                            <span className="line-clamp-2">
+                              {req ? (
+                                <>
+                                  {obj && <span className="text-ink-4">{obj.title} / </span>}
+                                  {req.title}
+                                </>
+                              ) : (
+                                obj!.title
+                              )}
                             </span>
                           </p>
                         )}
@@ -272,7 +340,7 @@ export function Kanban({
                   );
                 })}
                 <li className="mt-auto">
-                  <QuickAdd slug={slug} status={col.key} />
+                  <QuickAdd slug={slug} status={col.key} objectiveId={okrFilter.startsWith("o:") ? okrFilter.slice(2) : undefined} />
                 </li>
               </ul>
             </section>
@@ -285,6 +353,8 @@ export function Kanban({
         <BulkBar
           count={selected.length}
           team={team}
+          objectives={objectives}
+          requirements={requirements}
           onApply={applyBulk}
           onClear={() => setSelected([])}
         />
@@ -293,6 +363,7 @@ export function Kanban({
       {editing && (
         <TaskEditor
           task={editing}
+          objectives={objectives}
           requirements={requirements}
           team={team}
           onClose={() => setEditing(null)}
@@ -331,12 +402,16 @@ export function Kanban({
 function BulkBar({
   count,
   team,
+  objectives,
+  requirements,
   onApply,
   onClear,
 }: {
   count: number;
   team: MemberLite[];
-  onApply: (patch: { status?: TaskStatus; add_assignee_id?: string; clear_assignees?: boolean; due_date?: string | null } | null) => void;
+  objectives: ObjectiveLite[];
+  requirements: ReqLite[];
+  onApply: (patch: { status?: TaskStatus; add_assignee_id?: string; clear_assignees?: boolean; due_date?: string | null; link?: { requirement_id: string | null; objective_id: string | null } } | null) => void;
   onClear: () => void;
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -379,6 +454,23 @@ function BulkBar({
                 </option>
               ))}
             </select>
+            {objectives.length > 0 && (
+              <>
+                <label className="sr-only" htmlFor="bulk-okr">
+                  Link to OKR
+                </label>
+                <select
+                  id="bulk-okr"
+                  className="input w-auto max-w-[200px] py-1.5 text-sm"
+                  value=""
+                  onChange={(e) => e.target.value && onApply({ link: parseLink(e.target.value === "none" ? "" : e.target.value, requirements) })}
+                >
+                  <option value="">Link to OKR…</option>
+                  <option value="none">Remove OKR link</option>
+                  <OkrOptions objectives={objectives} requirements={requirements} />
+                </select>
+              </>
+            )}
             <AssigneePicker
               value={null}
               members={team.filter((m) => m.active)}
@@ -410,7 +502,7 @@ function BulkBar({
   );
 }
 
-function QuickAdd({ slug, status }: { slug: string; status: TaskStatus }) {
+function QuickAdd({ slug, status, objectiveId }: { slug: string; status: TaskStatus; objectiveId?: string }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [pending, start] = useTransition();
@@ -429,7 +521,7 @@ function QuickAdd({ slug, status }: { slug: string; status: TaskStatus }) {
         e.preventDefault();
         if (!title.trim()) return;
         start(async () => {
-          const res = await saveTask(slug, { title, status });
+          const res = await saveTask(slug, { title, status, objective_id: objectiveId });
           if (res.ok) {
             setTitle("");
             setErr(null);
@@ -461,12 +553,14 @@ function QuickAdd({ slug, status }: { slug: string; status: TaskStatus }) {
 
 function TaskEditor({
   task,
+  objectives,
   requirements,
   team,
   onClose,
   onSubmit,
 }: {
   task: Task;
+  objectives: ObjectiveLite[];
   requirements: ReqLite[];
   team: MemberLite[];
   onClose: () => void;
@@ -479,7 +573,7 @@ function TaskEditor({
     status: task.status,
     assignee_ids: task.assignee_ids,
     due_date: task.due_date ?? "",
-    requirement_id: task.requirement_id ?? "",
+    link: linkValue(task),
   });
   const [asking, setAsking] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -506,7 +600,7 @@ function TaskEditor({
             assignee_id: v.assignee_ids[0] ?? null,
             assignee: v.assignee_ids.map((id) => team.find((m) => m.id === id)?.name).filter(Boolean).join(", ") || null,
             due_date: v.due_date || null,
-            requirement_id: v.requirement_id || null,
+            ...parseLink(v.link, requirements),
           };
           onSubmit(patch);
         }}
@@ -562,15 +656,13 @@ function TaskEditor({
             )}
           </div>
           <label className="block">
-            <span className="text-sm font-medium text-ink-2">Linked requirement</span>
-            <select className="input mt-1.5" value={v.requirement_id} onChange={(e) => setV({ ...v, requirement_id: e.target.value })}>
-              <option value="">None</option>
-              {requirements.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.module} / {r.title}
-                </option>
-              ))}
+            <span className="text-sm font-medium text-ink-2">OKR</span>
+            <span className="ml-2 text-xs text-ink-4">optional</span>
+            <select className="input mt-1.5" value={v.link} onChange={(e) => setV({ ...v, link: e.target.value })}>
+              <option value="">Not linked</option>
+              <OkrOptions objectives={objectives} requirements={requirements} />
             </select>
+            <span className="mt-1.5 block text-xs text-ink-4">Done tasks count toward the key result&apos;s progress.</span>
           </label>
           <label className="block">
             <span className="text-sm font-medium text-ink-2">Notes</span>

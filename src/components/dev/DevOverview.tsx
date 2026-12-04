@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { Check, Eye, EyeOff, FileText, Plus, Trash2, Upload } from "lucide-react";
 import { DETAIL_FIELDS, type DetailField } from "@/lib/constants";
-import type { DocumentRow, Question } from "@/lib/types";
+import type { DocumentRow, ImportantLink, Question } from "@/lib/types";
+import { LinksEditor } from "@/components/Links";
 import {
   getUploadUrl,
   registerDocument,
@@ -34,14 +35,21 @@ export function DevOverview({
   details,
   questions,
   documents,
+  links,
 }: {
   slug: string;
   details: Record<string, string>;
   questions: Question[];
   documents: DocumentRow[];
+  links: ImportantLink[];
 }) {
   return (
     <div className="space-y-14">
+      <section>
+        <h2 className="font-heading text-xl font-semibold">Important links</h2>
+        <p className="mt-1 mb-4 text-sm text-ink-3">Drive, Figma, repos, staging. Choose per link whether the client sees it.</p>
+        <LinksEditor slug={slug} links={links} />
+      </section>
       <DetailsForm slug={slug} details={details} />
       <Questions slug={slug} questions={questions} />
       <Documents slug={slug} documents={documents} />

@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
 import { getWorkspace, getWorkspaceBundle } from "@/lib/data";
-import { publicDetails } from "@/lib/constants";
+import { toClientView } from "@/lib/client-view";
 import { ReviewerBadge, ReviewerProvider } from "@/components/ReviewerProvider";
 import { Shell, PageHeader, type NavItem } from "@/components/Shell";
 import { OverviewTab } from "@/components/client/OverviewTab";
-import { PrdTab } from "@/components/client/PrdTab";
+import { OkrTab } from "@/components/client/OkrTab";
+import { Timeline } from "@/components/Timeline";
 import { UpdatesTab } from "@/components/client/UpdatesTab";
 import { PrintButton } from "@/components/client/PrintButton";
 import { TabPanel, TabsProvider } from "@/components/Tabs";
@@ -19,7 +20,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return { title: ws ? `${ws.client_name} / TehcHouse` : "TehcHouse" };
 }
 
-const TABS = ["overview", "prd", "updates"] as const;
+const TABS = ["overview", "okrs", "timeline", "updates"] as const;
 type Tab = (typeof TABS)[number];
 
 export default async function ClientPage({
@@ -30,7 +31,9 @@ export default async function ClientPage({
   searchParams: Promise<{ tab?: string }>;
 }) {
   const { slug } = await params;
-  const { tab: tabParam } = await searchParams;
+  const { tab: rawTab } = await searchParams;
+  // Links shared before the OKR switch used ?tab=prd.
+  const tabParam = rawTab === "prd" ? "okrs" : rawTab;
   const ws = await getWorkspace(slug);
   if (!ws || ws.archived) notFound();
   if (!(await hasWorkspaceAccess(ws))) {
@@ -38,20 +41,12 @@ export default async function ClientPage({
   }
   const bundle = await getWorkspaceBundle(slug);
   if (!bundle) notFound();
-  const { workspace, reviews } = bundle;
+  const { workspace } = bundle;
 
-  // Everything passed below is sent to the browser, so only public data goes in.
-  const details = publicDetails(workspace.onboarding);
-  const requirements = bundle.requirements.map((r) => ({
-    ...r,
-    tech_notes: "",
-    source_meeting_id: null,
-    updated_by: "",
-  }));
-  const signoff = workspace.signoff ? { ...workspace.signoff, snapshot: [] } : null;
-  const reports = bundle.weeklyReports
-    .filter((r) => r.status === "published")
-    .map((r) => ({ ...r, updated_by: "" }));
+  // Everything passed below is sent to the browser; toClientView strips internal fields.
+  const view = toClientView(bundle);
+  const { details, objectives, requirements, reviews, progress, signoff, reports, links } = view;
+  const dated = objectives.filter((o) => o.start_date || o.end_date).length;
 
   const toReview = requirements.filter((r) => r.status === "draft").length;
   const confirmed = requirements.filter((r) => r.status === "confirmed").length;
@@ -60,11 +55,17 @@ export default async function ClientPage({
   const items: NavItem[] = [
     { key: "overview", label: "Overview", href: `/${slug}` },
     {
-      key: "prd",
-      label: "Requirements",
-      href: `/${slug}?tab=prd`,
+      key: "okrs",
+      label: "OKRs",
+      href: `/${slug}?tab=okrs`,
       meta: requirements.length ? `${confirmed}/${requirements.length}` : undefined,
       attention: toReview > 0,
+    },
+    {
+      key: "timeline",
+      label: "Timeline",
+      href: `/${slug}?tab=timeline`,
+      meta: dated ? String(dated) : undefined,
     },
     {
       key: "updates",
@@ -78,23 +79,44 @@ export default async function ClientPage({
   return (
     <ReviewerProvider>
       <TabsProvider initial={tab} tabs={TABS}>
-        <Shell clientName={workspace.client_name} mode="client" items={items} active={tab} railTabs={["prd"]} footer={<ReviewerBadge />}>
+        <Shell clientName={workspace.client_name} mode="client" items={items} active={tab} railTabs={["okrs"]} footer={<ReviewerBadge />}>
           <TabPanel tab="overview">
             <PageHeader label="[ Overview ]" title={workspace.client_name} />
-            <OverviewTab slug={slug} details={details} requirements={requirements} signoff={signoff} latestReport={reports[0] ?? null} />
+            <OverviewTab
+              slug={slug}
+              details={details}
+              requirements={requirements}
+              signoff={signoff}
+              latestReport={reports[0] ?? null}
+              progress={progress}
+              objectiveCount={objectives.length}
+              links={links}
+            />
           </TabPanel>
-          <TabPanel tab="prd">
+          <TabPanel tab="okrs">
             <PageHeader
-              label="[ Requirements ]"
-              title="Product requirements"
+              label="[ OKRs ]"
+              title="Objectives and key results"
               description={
                 toReview > 0
-                  ? `${toReview} item(s) are waiting for your review. Approve the ones that look right, or request changes where something needs to change.`
-                  : "Everything we'll build, grouped by module."
+                  ? `${toReview} key result${toReview === 1 ? " is" : "s are"} waiting for your review. Approve the ones that look right, or request changes where something needs to change.`
+                  : "What we're delivering: each objective is an outcome, and its key results show when it's done."
               }
               actions={requirements.length > 0 ? <PrintButton /> : undefined}
             />
-            <PrdTab slug={slug} clientName={workspace.client_name} requirements={requirements} reviews={reviews} signoff={signoff} />
+            <OkrTab
+              slug={slug}
+              clientName={workspace.client_name}
+              objectives={objectives}
+              requirements={requirements}
+              reviews={reviews}
+              signoff={signoff}
+              progress={progress}
+            />
+          </TabPanel>
+          <TabPanel tab="timeline">
+            <PageHeader label="[ Timeline ]" title="When each objective lands" description="Planned dates for every objective, with progress so far." />
+            <Timeline slug={slug} objectives={objectives} progress={progress} />
           </TabPanel>
           <TabPanel tab="updates">
             <PageHeader

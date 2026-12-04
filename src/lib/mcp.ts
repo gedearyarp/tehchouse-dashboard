@@ -3,16 +3,20 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import * as data from "./data";
 import { DETAIL_FIELDS, baseUrl } from "./constants";
+import { groupByObjective } from "@/components/client/format";
+import { progressMap } from "./okr";
 
 const INSTRUCTIONS = `TehcHouse client dashboard. One workspace per client.
-- Client page: <base>/<slug> (Onboarding, PRD). Team page: <base>/<slug>/dev.
-- Meeting flow: add_meeting (or use an existing meeting), get_workspace to see the current state, then update via upsert_requirement, upsert_question, update_onboarding. Always set source_meeting_id.
-- Every requirement you write becomes "Needs review" and must be approved by the client. You cannot change confirmed items; tell the team instead.
+- Client page: <base>/<slug> (Overview, OKRs, Timeline, Weekly updates). Team page: <base>/<slug>/dev.
+- Scope is written as OKRs: objectives (outcomes, with start and end dates for the Timeline) each holding key results (what must be true for the objective to be done). Clients approve or request changes per key result.
+- Meeting flow: add_meeting (or use an existing meeting), get_workspace to see the current state, then update via upsert_objective, upsert_key_result, upsert_question, update_onboarding. Always set source_meeting_id on key results.
+- Every key result you write becomes "Needs review" and must be approved by the client. You cannot change confirmed key results; tell the team instead.
 - The dashboard is in English. Write all titles, descriptions, and questions in English, even if the meeting was in another language.
-- Requirement descriptions are read by the client: plain business language, short. Put technical detail in tech_notes.
-- Before adding a requirement, check get_workspace to avoid duplicates; update existing items by id.
+- Key result descriptions are read by the client: plain business language, short, ideally ending with a "Done when:" list. Put technical detail in tech_notes.
+- Before adding, check get_workspace to avoid duplicates; update existing items by id.
+- Important links (upsert_link): Drive, Figma, repos, staging. client_visible defaults to false (team only).
 - Client details (update_onboarding): fields marked public are shown to the client; keep internal notes in the private fields.
-- Kanban (upsert_task): break requirements into concrete build tasks linked by requirement_id. Statuses: backlog (not planned yet), todo (ready to pick up), in_progress, done. Assign tasks by team member name; call list_team to see who is on the team.
+- Kanban (upsert_task): break key results into concrete build tasks linked by key_result_id (or objective_id when no single key result fits). Linked done tasks drive key result progress. Statuses: backlog (not planned yet), todo (ready to pick up), in_progress, done. Assign tasks by team member name; call list_team to see who is on the team.
 - Weekly reports (draft_weekly_report): write drafts only; the team reviews and publishes them. Use short bullet lines starting with "- ". Base "done" and "in_progress" on the board.`;
 
 function ok(value: unknown) {
@@ -76,7 +80,7 @@ export function buildMcpServer(): McpServer {
     {
       title: "Read workspace",
       description:
-        "Full contents of one workspace: onboarding, requirements (with id, status, tech notes, latest change request), questions, documents, and meetings (without transcripts).",
+        "Full contents of one workspace: client details, OKRs (objectives with dates and progress, each with key results: id, status, tech notes, progress, latest change request), important links, questions, documents, tasks, and meetings (without transcripts).",
       inputSchema: { slug: slugArg },
     },
     ({ slug }) =>
@@ -96,19 +100,34 @@ export function buildMcpServer(): McpServer {
             value: b.workspace.onboarding[f.key] ?? null,
           })),
           signoff: b.workspace.signoff ? { name: b.workspace.signoff.name, at: b.workspace.signoff.at } : null,
-          requirements: b.requirements.map((r) => {
-            const rv = lastReview.get(r.id);
-            return {
-              id: r.id,
-              module: r.module,
-              title: r.title,
-              description: r.description,
-              tech_notes: r.tech_notes,
-              status: r.status,
-              sort_order: r.sort_order,
-              last_review: rv ? { action: rv.action, comment: rv.comment, by: rv.reviewer_name } : null,
+          okrs: (() => {
+            const progress = progressMap(b.objectives, b.requirements, b.tasks);
+            const krOut = (r: (typeof b.requirements)[number]) => {
+              const rv = lastReview.get(r.id);
+              const p = progress.kr[r.id];
+              return {
+                id: r.id,
+                title: r.title,
+                description: r.description,
+                tech_notes: r.tech_notes,
+                status: r.status,
+                progress: p.value,
+                progress_source: p.manual ? "manual" : `${p.done}/${p.total} linked tasks done`,
+                sort_order: r.sort_order,
+                last_review: rv ? { action: rv.action, comment: rv.comment, by: rv.reviewer_name } : null,
+              };
             };
-          }),
+            return groupByObjective(b.objectives, b.requirements).map((g) => ({
+              objective_id: g.objective?.id ?? null,
+              objective: g.title,
+              description: g.objective?.description ?? "",
+              start_date: g.objective?.start_date ?? null,
+              end_date: g.objective?.end_date ?? null,
+              progress: g.objective ? progress.objective[g.objective.id].value : null,
+              key_results: g.items.map(krOut),
+            }));
+          })(),
+          important_links: b.links.map((l) => ({ id: l.id, label: l.label, url: l.url, client_visible: l.client_visible })),
           questions: b.questions.map((q) => ({ id: q.id, question: q.question, answer: q.answer, answered_by: q.answered_by })),
           documents: b.documents.map((d) => ({ name: d.name, uploaded_by: d.uploaded_by })),
           meetings: b.meetings.map((m) => ({ id: m.id, title: m.title, date: m.meeting_date })),
@@ -118,7 +137,8 @@ export function buildMcpServer(): McpServer {
             status: t.status,
             assignees: t.assignee ? t.assignee.split(", ") : [],
             due_date: t.due_date,
-            requirement_id: t.requirement_id,
+            key_result_id: t.requirement_id,
+            objective_id: t.objective_id,
             completed_at: t.completed_at,
           })),
           weekly_reports: b.weeklyReports.slice(0, 4).map((r) => ({
@@ -161,18 +181,43 @@ export function buildMcpServer(): McpServer {
   );
 
   server.registerTool(
-    "upsert_requirement",
+    "upsert_objective",
     {
-      title: "Add or update requirement",
+      title: "Add or update objective",
       description:
-        "Without id: add a new requirement (module and title required). With id: update only the fields you send. The result needs client review again, unless only tech_notes changed. Confirmed items cannot be changed.",
+        "An objective is an outcome the project delivers; key results sit under it. Without id: add one (title required). With id: update only the fields you send. Dates place it on the client's Timeline.",
       inputSchema: {
         slug: slugArg,
         id: z.string().uuid().optional(),
-        module: z.string().optional().describe("Module name, e.g. 'Work Orders' or 'Attendance'"),
+        title: z.string().optional().describe("Outcome in plain language, e.g. 'Guests can book and pay on the website'"),
+        description: z.string().optional().describe("Shown to the client"),
+        start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().describe("YYYY-MM-DD; null clears"),
+        end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().describe("YYYY-MM-DD; null clears"),
+        sort_order: z.number().int().optional(),
+      },
+    },
+    ({ slug, ...input }) =>
+      safe(async () => {
+        const o = await data.upsertObjective(slug, input, "ai");
+        return { id: o.id, title: o.title, start_date: o.start_date, end_date: o.end_date };
+      }),
+  );
+
+  server.registerTool(
+    "upsert_key_result",
+    {
+      title: "Add or update key result",
+      description:
+        "A key result is a checkable result under an objective. Without id: add one (objective_id or objective title, plus title). With id: update only the fields you send. Changing title or description sends it back for client review; tech_notes, progress and moving objectives don't. Confirmed key results cannot be changed.",
+      inputSchema: {
+        slug: slugArg,
+        id: z.string().uuid().optional(),
+        objective_id: z.string().uuid().optional(),
+        objective: z.string().optional().describe("Objective title; created if it doesn't exist yet. Use objective_id when you have it."),
         title: z.string().optional(),
         description: z.string().optional().describe("Read by the client, plain business language"),
         tech_notes: z.string().optional().describe("Internal, never shown to the client"),
+        progress_override: z.number().min(0).max(100).nullable().optional().describe("0 to 100 to set progress by hand; null goes back to linked tasks"),
         sort_order: z.number().int().optional(),
         source_meeting_id: z.string().uuid().optional(),
       },
@@ -180,7 +225,27 @@ export function buildMcpServer(): McpServer {
     ({ slug, ...input }) =>
       safe(async () => {
         const r = await data.upsertRequirement(slug, input, "ai");
-        return { id: r.id, module: r.module, title: r.title, status: r.status };
+        return { id: r.id, objective_id: r.objective_id, title: r.title, status: r.status };
+      }),
+  );
+
+  server.registerTool(
+    "upsert_link",
+    {
+      title: "Add or update important link",
+      description: "Links shown on the workspace Overview with the provider's logo (Google Drive, Figma, GitHub...). Without id: add one (url required). client_visible defaults to false.",
+      inputSchema: {
+        slug: slugArg,
+        id: z.string().uuid().optional(),
+        url: z.string().optional(),
+        label: z.string().optional(),
+        client_visible: z.boolean().optional(),
+      },
+    },
+    ({ slug, ...input }) =>
+      safe(async () => {
+        const l = await data.upsertLink(slug, input);
+        return { id: l.id, label: l.label, url: l.url, client_visible: l.client_visible };
       }),
   );
 
@@ -240,12 +305,14 @@ export function buildMcpServer(): McpServer {
           .describe("Team member names from list_team. Replaces everyone assigned; an empty list unassigns."),
         assignee: z.string().optional().describe("Single team member name (older form). Empty string unassigns."),
         due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("YYYY-MM-DD"),
-        requirement_id: z.string().uuid().optional(),
+        key_result_id: z.string().uuid().nullable().optional().describe("Key result this task delivers; null unlinks"),
+        objective_id: z.string().uuid().nullable().optional().describe("Objective, when no single key result fits"),
       },
     },
     ({ slug, ...input }) =>
       safe(async () => {
-        const t = await data.upsertTask(slug, input, "ai");
+        const { key_result_id, ...rest } = input;
+        const t = await data.upsertTask(slug, { ...rest, ...(key_result_id !== undefined ? { requirement_id: key_result_id } : {}) }, "ai");
         return { id: t.id, title: t.title, status: t.status };
       }),
   );

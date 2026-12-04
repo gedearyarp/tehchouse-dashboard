@@ -74,6 +74,26 @@ export async function registerDocument(slug: string, name: string, path: string,
 
 // ---------- Tim (/dev) ----------
 
+export async function saveObjective(slug: string, input: data.ObjectiveInput) {
+  return team(slug, async () => {
+    await data.upsertObjective(slug, input, "team");
+  });
+}
+
+export async function removeObjective(slug: string, id: string) {
+  return team(slug, () => data.deleteObjective(slug, id));
+}
+
+export async function saveLink(slug: string, input: data.LinkInput) {
+  return team(slug, async () => {
+    await data.upsertLink(slug, input);
+  });
+}
+
+export async function removeLink(slug: string, id: string) {
+  return team(slug, () => data.deleteLink(slug, id));
+}
+
 export async function saveRequirement(slug: string, input: data.RequirementInput) {
   return team(slug, async () => {
     await data.upsertRequirement(slug, input, "tim");

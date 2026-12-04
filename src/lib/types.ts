@@ -21,10 +21,29 @@ export interface Workspace {
   created_at: string;
 }
 
+/** An objective groups key results and has dates for the timeline. */
+export interface Objective {
+  id: string;
+  workspace_id: string;
+  title: string;
+  description: string;
+  start_date: string | null;
+  end_date: string | null;
+  sort_order: number;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** A key result. Stored in dash_requirements, so it keeps the client review flow. */
 export interface Requirement {
   id: string;
   workspace_id: string;
+  objective_id: string | null;
+  /** Legacy grouping label; mirrors the objective title. */
   module: string;
+  /** 0 to 100. When set, replaces the progress worked out from linked tasks. */
+  progress_override: number | null;
   title: string;
   description: string;
   tech_notes: string;
@@ -87,7 +106,10 @@ export interface Task {
   assignee_id: string | null;
   assignee_ids: string[];
   due_date: string | null;
+  /** Linked key result. */
   requirement_id: string | null;
+  /** Linked objective; set whenever the task links to a key result too. */
+  objective_id: string | null;
   sort_order: number;
   completed_at: string | null;
   created_by: string;
@@ -123,4 +145,15 @@ export interface TeamMember {
   color: string | null;
   active: boolean;
   created_at: string;
+}
+
+export interface ImportantLink {
+  id: string;
+  workspace_id: string;
+  label: string;
+  url: string;
+  client_visible: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
 }

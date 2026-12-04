@@ -4,8 +4,8 @@ Satu workspace per klien di `dashboard.tehchouse.com`.
 
 | Halaman | Untuk | Isi |
 | --- | --- | --- |
-| `/:slug` | Klien | Overview (ringkasan proyek, progres, info publik), Requirements (Approve / Request changes, sign-off, PDF), Weekly updates |
-| `/:slug/dev` | Tim | Overview (info klien publik + internal, open questions, dokumen), Requirements + tech notes, Kanban, Weekly reports, Meetings |
+| `/:slug` | Klien | Overview (ringkasan proyek, progres, important links, info publik), OKRs (Approve / Request changes per key result, sign-off, PDF), Timeline, Weekly updates |
+| `/:slug/dev` | Tim | Overview (links, info klien, open questions, dokumen), OKRs + tech notes, Kanban (link task ke OKR), Timeline (atur tanggal objective), Weekly reports, Meetings. Tombol "Client view" untuk lihat tampilan klien. |
 | `/api/mcp` | Claude | MCP server, 1 token untuk semua workspace |
 
 Tanpa login. Slug workspace acak, jadi link = akses. Jangan share link `/dev` ke klien.
@@ -30,16 +30,16 @@ URL: `https://dashboard.tehchouse.com/api/mcp?token=<MCP_TOKEN>`
 - **Claude.ai / Claude Desktop**: Settings > Connectors > Add custom connector, tempel URL di atas.
 - **Claude Code**: `claude mcp add --transport http tehchouse https://dashboard.tehchouse.com/api/mcp --header "Authorization: Bearer <MCP_TOKEN>"`
 
-Tools: `create_workspace`, `list_workspaces`, `get_workspace`, `add_meeting`, `get_meeting`, `upsert_requirement`, `upsert_question`, `update_onboarding`, `upsert_task`, `draft_weekly_report`.
+Tools: `create_workspace`, `list_workspaces`, `get_workspace`, `add_meeting`, `get_meeting`, `upsert_objective`, `upsert_key_result`, `upsert_link`, `upsert_question`, `update_onboarding`, `upsert_task`, `draft_weekly_report`.
 
 UI dan semua konten dalam bahasa Inggris.
 
 Contoh prompt:
 
 - "Bikin workspace baru buat PT XYZ"
-- "Ini transkrip kickoff dengan XYZ, simpan ke workspace-nya lalu update PRD, pertanyaan, dan onboarding"
+- "Ini transkrip kickoff dengan XYZ, simpan ke workspace-nya lalu update OKR, pertanyaan, dan onboarding"
 
-## Aturan status PRD
+## Aturan status key result
 
 - Semua tulisan AI dan edit tim (judul, deskripsi, modul) membuat item jadi `Draft`.
 - Klien klik Setuju → `Confirmed`, Minta revisi → `Revisi`.
