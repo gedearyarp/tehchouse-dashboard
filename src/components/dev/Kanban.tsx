@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { CalendarDays, Check, ListChecks, Plus, Target, Trash2, X } from "lucide-react";
-import { TASK_COLUMNS } from "@/lib/constants";
-import type { Requirement, Task, TaskStatus, TeamMember } from "@/lib/types";
-import { bulkDeleteTasksAction, bulkUpdateTasksAction, moveTask, removeTask, saveTask } from "@/app/[slug]/actions";
+import { DEPARTMENTS, TASK_COLUMNS, TASK_DOT } from "@/lib/constants";
+import { approvalOnMove, awaitingApproval } from "@/lib/approval";
+import type { Department, Requirement, Task, TaskStatus, TeamMember } from "@/lib/types";
+import { bulkDeleteTasksAction, bulkUpdateTasksAction, moveTask, removeTask, reviewTaskAction, saveTask } from "@/app/[slug]/actions";
 import { formatDate } from "@/components/client/format";
 import { MemberBadge } from "@/components/MemberBadge";
 import { AssigneePicker, AssigneesPicker } from "./AssigneePicker";
@@ -79,6 +80,7 @@ export function Kanban({
   const [local, setLocal] = useState(tasks);
   /** "" = all, "none" = no OKR, "o:<id>" = an objective and its key results. */
   const [okrFilter, setOkrFilter] = useState("");
+  const [deptFilter, setDeptFilter] = useState("");
   const [dragId, setDragId] = useState<string | null>(null);
   const [overCol, setOverCol] = useState<TaskStatus | null>(null);
   const [editing, setEditing] = useState<Task | null>(null);
@@ -135,6 +137,7 @@ export function Kanban({
             next.status = patch.status;
             next.sort_order = sort++;
             next.completed_at = patch.status === "done" ? now : null;
+            Object.assign(next, approvalOnMove(t.status, patch.status));
           }
           return next;
         });
@@ -152,7 +155,8 @@ export function Kanban({
   const reqById = useMemo(() => new Map(requirements.map((r) => [r.id, r])), [requirements]);
   const objById = useMemo(() => new Map(objectives.map((o) => [o.id, o])), [objectives]);
   const matchesFilter = (t: Task) =>
-    !okrFilter || (okrFilter === "none" ? !t.objective_id && !t.requirement_id : t.objective_id === okrFilter.slice(2));
+    (!deptFilter || t.department === deptFilter) &&
+    (!okrFilter || (okrFilter === "none" ? !t.objective_id && !t.requirement_id : t.objective_id === okrFilter.slice(2)));
   const memberById = useMemo(() => new Map(team.map((m) => [m.id, m])), [team]);
   const byColumn = (status: TaskStatus) => sortTasks(local.filter((t) => t.status === status && matchesFilter(t)));
 
@@ -167,7 +171,7 @@ export function Kanban({
     setLocal((l) =>
       l.map((t) =>
         t.id === id
-          ? { ...t, status, sort_order: sort, completed_at: status === "done" ? (t.completed_at ?? new Date().toISOString()) : null }
+          ? { ...t, status, ...approvalOnMove(t.status, status), sort_order: sort, completed_at: status === "done" ? (t.completed_at ?? new Date().toISOString()) : null }
           : t,
       ),
     );
@@ -196,8 +200,24 @@ export function Kanban({
             <ListChecks size={15} /> Select tasks
           </button>
         )}
+        <span className="flex-1" />
+        {(deptFilter || local.some((t) => t.department)) && (
+          <select
+            className="input w-auto py-1.5 text-sm"
+            aria-label="Show tasks for department"
+            value={deptFilter}
+            onChange={(e) => setDeptFilter(e.target.value)}
+          >
+            <option value="">All departments</option>
+            {DEPARTMENTS.map((d) => (
+              <option key={d.key} value={d.key}>
+                {d.label}
+              </option>
+            ))}
+          </select>
+        )}
         {objectives.length > 0 && (
-          <label className="ml-auto flex items-center gap-2 text-sm text-ink-3">
+          <label className="flex items-center gap-2 text-sm text-ink-3">
             <Target size={14} aria-hidden="true" />
             <span className="sr-only">Show tasks for</span>
             <select className="input w-auto max-w-[280px] py-1.5 text-sm" value={okrFilter} onChange={(e) => setOkrFilter(e.target.value)}>
@@ -212,7 +232,7 @@ export function Kanban({
           </label>
         )}
       </div>
-      <div className="-mx-5 flex snap-x gap-4 overflow-x-auto px-5 pb-4 sm:mx-0 sm:px-0 xl:grid xl:grid-cols-4 xl:overflow-visible">
+      <div className="-mx-5 flex snap-x gap-4 overflow-x-auto px-5 pb-4 sm:mx-0 sm:px-0 xl:grid xl:grid-cols-[repeat(5,minmax(180px,1fr))]">
         {TASK_COLUMNS.map((col) => {
           const items = byColumn(col.key);
           return (
@@ -240,7 +260,7 @@ export function Kanban({
               <header className="flex items-center justify-between border-b border-line px-4 py-3">
                 <h2 className="flex items-center gap-2 text-sm font-semibold">
                   <span
-                    className={`h-2 w-2 ${col.key === "done" ? "bg-blue" : col.key === "in_progress" ? "bg-orange" : col.key === "todo" ? "bg-ink-2" : "bg-ink-4"}`}
+                    className={`h-2 w-2 ${TASK_DOT[col.key]}`}
                     aria-hidden="true"
                   />
                   {col.label}
@@ -316,9 +336,12 @@ export function Kanban({
                             </span>
                           </p>
                         )}
-                        {(t.assignee_ids.length > 0 || t.due_date || t.created_by === "client") && (
+                        {(t.assignee_ids.length > 0 || t.due_date || t.created_by === "client" || t.department || t.approved_at || t.review_note) && (
                           <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
                             {t.created_by === "client" && <span className="tag border-orange/50 text-orange">Client</span>}
+                            {t.department && <span className="tag border-line-strong text-ink-3">{t.department}</span>}
+                            {t.approved_at && <span className="tag border-blue/50 text-blue">Approved</span>}
+                            {t.review_note && t.status !== "done" && <span className="tag border-orange/50 text-orange">Changes</span>}
                             {t.due_date && (
                               <span className={`inline-flex items-center gap-1 ${isOverdue(t) ? "text-danger" : "text-ink-3"}`}>
                                 <CalendarDays size={12} /> {formatDate(t.due_date)}
@@ -366,6 +389,14 @@ export function Kanban({
           objectives={objectives}
           requirements={requirements}
           team={team}
+          onReview={(decision, note) => {
+            const { id, updated_at } = editing;
+            setEditing(null);
+            start(async () => {
+              const res = await reviewTaskAction(slug, id, { decision, note, seen_updated_at: updated_at });
+              setErr(res.ok ? null : res.error);
+            });
+          }}
           onClose={() => setEditing(null)}
           onSubmit={(patch) => {
             const before = local;
@@ -380,7 +411,7 @@ export function Kanban({
                     return {
                       ...t,
                       ...patch,
-                      ...(moved ? { sort_order: lastInCol + 1, completed_at: patch.status === "done" ? new Date().toISOString() : null } : {}),
+                      ...(moved ? { ...approvalOnMove(t.status, patch.status!), sort_order: lastInCol + 1, completed_at: patch.status === "done" ? new Date().toISOString() : null } : {}),
                     };
                   }),
             );
@@ -556,6 +587,7 @@ function TaskEditor({
   objectives,
   requirements,
   team,
+  onReview,
   onClose,
   onSubmit,
 }: {
@@ -563,6 +595,7 @@ function TaskEditor({
   objectives: ObjectiveLite[];
   requirements: ReqLite[];
   team: MemberLite[];
+  onReview: (decision: "approve" | "changes", note?: string) => void;
   onClose: () => void;
   /** Applied to the board right away and saved in the background; null deletes the card. */
   onSubmit: (patch: Partial<Task> | null) => void;
@@ -574,7 +607,11 @@ function TaskEditor({
     assignee_ids: task.assignee_ids,
     due_date: task.due_date ?? "",
     link: linkValue(task),
+    department: task.department ?? "",
   });
+  const [note, setNote] = useState("");
+  /** Approve exactly what is stored: unsaved edits have to be saved first. */
+  const dirty = v.title !== task.title || v.description !== task.description || v.status !== task.status;
   const [asking, setAsking] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
 
@@ -601,6 +638,7 @@ function TaskEditor({
             assignee: v.assignee_ids.map((id) => team.find((m) => m.id === id)?.name).filter(Boolean).join(", ") || null,
             due_date: v.due_date || null,
             ...parseLink(v.link, requirements),
+            department: (v.department || null) as Department | null,
           };
           onSubmit(patch);
         }}
@@ -612,6 +650,39 @@ function TaskEditor({
           </button>
         </div>
         <div className="flex-1 space-y-5 overflow-y-auto px-6 py-6">
+          {task.review_note && (
+            <div className="border border-orange/50 p-4 text-sm">
+              <p className="font-medium text-ink">Changes requested</p>
+              <p className="mt-1 whitespace-pre-wrap text-ink-2">{task.review_note}</p>
+            </div>
+          )}
+          {awaitingApproval(task) && (
+            <div className="space-y-3 border border-line-strong p-4">
+              <p className="text-sm font-medium text-ink">Waiting for approval</p>
+              {task.description && (
+                <div className="max-h-[40vh] overflow-y-auto whitespace-pre-wrap break-words bg-bg p-3 text-sm leading-relaxed text-ink-2">{task.description}</div>
+              )}
+              <p className="text-xs text-ink-3">
+                {dirty ? "Save your edits first, then approve." : "Approving doesn't send or post anything. Move the card to Done once that's finished."}
+              </p>
+              <textarea
+                rows={2}
+                className="input resize-y"
+                aria-label="What needs to change"
+                placeholder="What needs to change (only to send it back)"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="btn-primary" disabled={dirty || !!note.trim()} onClick={() => onReview("approve")}>
+                  <Check size={15} /> Approve
+                </button>
+                <button type="button" className="btn-ghost" disabled={dirty || !note.trim()} onClick={() => onReview("changes", note)}>
+                  Request changes
+                </button>
+              </div>
+            </div>
+          )}
           <label className="block">
             <span className="text-sm font-medium text-ink-2">Title</span>
             <input ref={titleRef} className="input mt-1.5" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} required />
@@ -665,11 +736,24 @@ function TaskEditor({
             <span className="mt-1.5 block text-xs text-ink-4">Done tasks count toward the key result&apos;s progress.</span>
           </label>
           <label className="block">
+            <span className="text-sm font-medium text-ink-2">Department</span>
+            <span className="ml-2 text-xs text-ink-4">for agent work</span>
+            <select className="input mt-1.5" value={v.department} onChange={(e) => setV({ ...v, department: e.target.value as Department | "" })}>
+              <option value="">None</option>
+              {DEPARTMENTS.map((d) => (
+                <option key={d.key} value={d.key}>
+                  {d.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
             <span className="text-sm font-medium text-ink-2">Notes</span>
-            <textarea rows={6} className="input mt-1.5 resize-y" value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} />
+            <textarea rows={task.department ? 14 : 6} className="input mt-1.5 resize-y" value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} />
           </label>
           <p className="text-xs text-ink-4">
             Created {formatDate(task.created_at)} by {task.created_by === "client" ? "client change request" : task.created_by === "ai" ? "AI" : "team"}
+            {task.approved_at ? ` / approved ${formatDate(task.approved_at)}` : ""}
             {task.completed_at ? ` / done ${formatDate(task.completed_at)}` : ""}
           </p>
         </div>

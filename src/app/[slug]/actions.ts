@@ -142,6 +142,10 @@ export async function moveTask(slug: string, id: string, status: data.TaskInput[
   });
 }
 
+export async function reviewTaskAction(slug: string, id: string, input: Parameters<typeof data.reviewTask>[2]) {
+  return team(slug, () => data.reviewTask(slug, id, input));
+}
+
 export async function removeTask(slug: string, id: string) {
   return team(slug, () => data.deleteTask(slug, id));
 }

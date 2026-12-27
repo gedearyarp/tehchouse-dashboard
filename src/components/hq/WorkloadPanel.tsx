@@ -1,6 +1,8 @@
 import { CalendarDays } from "lucide-react";
 import type { TeamMember } from "@/lib/types";
 import type { WorkloadTask } from "@/lib/data";
+import { awaitingApproval } from "@/lib/approval";
+import { TASK_COLUMNS, TASK_DOT } from "@/lib/constants";
 import { formatDate } from "@/components/client/format";
 import { MemberBadge } from "@/components/MemberBadge";
 
@@ -32,6 +34,7 @@ export function WorkloadPanel({ team, tasks }: { team: TeamMember[]; tasks: Work
       {groups.map((g) => {
         const sorted = [...g.tasks].sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));
         const overdue = g.tasks.filter(isOverdue).length;
+        const toApprove = g.tasks.filter(awaitingApproval).length;
         const doing = g.tasks.filter((x) => x.status === "in_progress").length;
         return (
           <details key={g.key} className="group border border-line bg-surface/80" open={g.tasks.length > 0 && g.tasks.length <= 6}>
@@ -54,6 +57,7 @@ export function WorkloadPanel({ team, tasks }: { team: TeamMember[]; tasks: Work
               <div className="text-right text-xs">
                 <span className="font-mono text-sm text-ink">{g.tasks.length}</span>
                 <span className="ml-1 text-ink-4">open</span>
+                {toApprove > 0 && <span className="ml-2 text-orange">{toApprove} to approve</span>}
                 {overdue > 0 && <span className="ml-2 text-danger">{overdue} overdue</span>}
               </div>
             </summary>
@@ -66,8 +70,8 @@ export function WorkloadPanel({ team, tasks }: { team: TeamMember[]; tasks: Work
                       className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-surface-2"
                     >
                       <span
-                        className={`h-2 w-2 ${x.status === "in_progress" ? "bg-orange" : x.status === "todo" ? "bg-ink-2" : "bg-ink-4"}`}
-                        title={x.status === "in_progress" ? "In progress" : x.status === "todo" ? "To do" : "Backlog"}
+                        className={`h-2 w-2 ${TASK_DOT[x.status]}`}
+                        title={x.status === "needs_approval" && x.approved_at ? "Approved" : TASK_COLUMNS.find((c) => c.key === x.status)?.label}
                       />
                       <span className="min-w-0">
                         <span className="block truncate text-ink">{x.title}</span>
@@ -94,6 +98,9 @@ export function WorkloadPanel({ team, tasks }: { team: TeamMember[]; tasks: Work
       <p className="flex flex-wrap items-center gap-4 text-xs text-ink-4">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2 w-2 bg-orange" /> In progress
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 border-2 border-orange" /> Needs approval
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2 w-2 bg-ink-2" /> To do

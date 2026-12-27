@@ -1,11 +1,13 @@
 import "server-only";
 import { cache } from "react";
 import { db, DOCUMENTS_BUCKET } from "./supabase";
-import { ONBOARDING_FIELDS } from "./constants";
+import { DEPARTMENTS, ONBOARDING_FIELDS, TASK_COLUMNS } from "./constants";
+import { aiBlockReason, approvalOnMove, awaitingApproval } from "./approval";
 import { isMemberColor, nextMemberColor } from "./colors";
 import { suggestSlug } from "./slug";
 import { MIN_WORKSPACE_PASSWORD, hashPassword } from "./workspace-auth";
 import type {
+  Department,
   DocumentRow,
   ImportantLink,
   Meeting,
@@ -596,10 +598,12 @@ export interface TaskInput {
   requirement_id?: string | null;
   /** Objective to link when there's no key result. */
   objective_id?: string | null;
+  /** Marks agent work; null clears. */
+  department?: Department | null;
   sort_order?: number;
 }
 
-const TASK_STATUSES: TaskStatus[] = ["backlog", "todo", "in_progress", "done"];
+const TASK_STATUSES: TaskStatus[] = TASK_COLUMNS.map((c) => c.key);
 
 async function nextSortOrder(workspaceId: string, status: TaskStatus): Promise<number> {
   const last = check(
@@ -703,6 +707,7 @@ async function insertTask(
         due_date: input.due_date || null,
         requirement_id: input.requirement_id || null,
         objective_id: input.objective_id || null,
+        department: input.department || null,
         sort_order: input.sort_order ?? (await nextSortOrder(workspaceId, status)),
         completed_at: status === "done" ? new Date().toISOString() : null,
         created_by: input.created_by,
@@ -714,34 +719,77 @@ async function insertTask(
 
 export async function upsertTask(slug: string, input: TaskInput, actor: "ai" | "team"): Promise<Task> {
   const ws = await requireWorkspace(slug);
-  if (input.status && !TASK_STATUSES.includes(input.status)) throw new UserError("status must be backlog, todo, in_progress, or done");
+  if (input.status && !TASK_STATUSES.includes(input.status)) throw new UserError(`status must be one of: ${TASK_STATUSES.join(", ")}`);
+  if (input.department && !DEPARTMENTS.some((d) => d.key === input.department)) throw new UserError("Unknown department");
   input = await resolveTaskLink(ws.id, input);
   if (!input.id) {
     if (!input.title?.trim()) throw new UserError("Task title is required");
+    const blocked = actor === "ai" && aiBlockReason(null, input);
+    if (blocked) throw new UserError(blocked);
     return insertTask(ws.id, { ...input, title: input.title, created_by: actor });
   }
   const existing = check(
     await db().from("dash_tasks").select("*").eq("id", input.id).eq("workspace_id", ws.id).maybeSingle(),
   ) as Task | null;
   if (!existing) throw new UserError("Task not found in this workspace");
+  const blocked = actor === "ai" && aiBlockReason(existing, input);
+  if (blocked) throw new UserError(blocked);
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (input.title !== undefined) {
     if (!input.title.trim()) throw new UserError("Task title is required");
     patch.title = input.title.trim();
   }
   if (input.description !== undefined) patch.description = input.description.trim();
+  // An approval covers the text that was read; new text needs a new look.
+  if (
+    (patch.title !== undefined && patch.title !== existing.title) ||
+    (patch.description !== undefined && patch.description !== existing.description)
+  ) {
+    patch.approved_at = null;
+  }
   const who = await resolveAssignee(input);
   if (who) Object.assign(patch, who);
   if (input.due_date !== undefined) patch.due_date = input.due_date || null;
   if (input.requirement_id !== undefined) patch.requirement_id = input.requirement_id || null;
   if (input.objective_id !== undefined) patch.objective_id = input.objective_id || null;
+  if (input.department !== undefined) patch.department = input.department || null;
   if (input.sort_order !== undefined) patch.sort_order = input.sort_order;
   if (input.status !== undefined && input.status !== existing.status) {
     patch.status = input.status;
     patch.completed_at = input.status === "done" ? new Date().toISOString() : null;
+    Object.assign(patch, approvalOnMove(existing.status, input.status));
     if (input.sort_order === undefined) patch.sort_order = await nextSortOrder(ws.id, input.status);
   }
-  return check(await db().from("dash_tasks").update(patch).eq("id", existing.id).select().single()) as Task;
+  let query = db().from("dash_tasks").update(patch).eq("id", existing.id);
+  // If someone approved or edited it while the agent was working, the agent's version loses.
+  if (actor === "ai") query = query.eq("updated_at", existing.updated_at);
+  const saved = check(await query.select().maybeSingle()) as Task | null;
+  if (!saved) throw new UserError("This task just changed. Read the workspace again before updating it.");
+  return saved;
+}
+
+/** A team member approves a draft, or sends it back to In progress with a note. Never exposed to AI. */
+export async function reviewTask(
+  slug: string,
+  id: string,
+  input: { decision: "approve" | "changes"; note?: string; seen_updated_at: string },
+): Promise<void> {
+  const ws = await requireWorkspace(slug);
+  const t = check(await db().from("dash_tasks").select("*").eq("id", id).eq("workspace_id", ws.id).maybeSingle()) as Task | null;
+  if (!t) throw new UserError("Task not found in this workspace");
+  const changed = "This task changed since you opened it. Refresh and read it again.";
+  if (!awaitingApproval(t) || t.updated_at !== input.seen_updated_at) throw new UserError(changed);
+  const now = new Date().toISOString();
+  const patch: Record<string, unknown> = { updated_at: now };
+  if (input.decision === "approve") {
+    patch.approved_at = now;
+  } else {
+    const note = input.note?.trim();
+    if (!note) throw new UserError("Say what needs to change");
+    Object.assign(patch, { status: "in_progress", review_note: note, sort_order: await nextSortOrder(ws.id, "in_progress") });
+  }
+  const saved = check(await db().from("dash_tasks").update(patch).eq("id", id).eq("updated_at", t.updated_at).select("id").maybeSingle());
+  if (!saved) throw new UserError(changed);
 }
 
 /** Checks the linked key result or objective and fills in objective_id from the key result. */
@@ -788,7 +836,7 @@ export async function bulkUpdateTasks(slug: string, ids: string[], input: BulkTa
   const unique = Array.from(new Set(ids));
   if (!unique.length) throw new UserError("Select at least one task");
   if (unique.length > 200) throw new UserError("Update at most 200 tasks at a time");
-  if (input.status && !TASK_STATUSES.includes(input.status)) throw new UserError("status must be backlog, todo, in_progress, or done");
+  if (input.status && !TASK_STATUSES.includes(input.status)) throw new UserError(`status must be one of: ${TASK_STATUSES.join(", ")}`);
   const tasks = check(await db().from("dash_tasks").select("*").eq("workspace_id", ws.id).in("id", unique)) as Task[];
   if (tasks.length !== unique.length) throw new UserError("Some tasks weren't found in this workspace. Refresh and try again.");
 
@@ -823,7 +871,7 @@ export async function bulkUpdateTasks(slug: string, ids: string[], input: BulkTa
       Object.assign(patch, assigneeFields(members));
     }
     if (input.status && input.status !== t.status) {
-      Object.assign(patch, { status: input.status, sort_order: sort++, completed_at: input.status === "done" ? now : null });
+      Object.assign(patch, { status: input.status, sort_order: sort++, completed_at: input.status === "done" ? now : null, ...approvalOnMove(t.status, input.status) });
     }
     if (Object.keys(patch).length > 1) check(await db().from("dash_tasks").update(patch).eq("id", t.id));
   }

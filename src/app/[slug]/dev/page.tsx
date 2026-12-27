@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getWorkspace, getWorkspaceBundle, listTeam } from "@/lib/data";
+import { awaitingApproval } from "@/lib/approval";
 import { DETAIL_FIELDS } from "@/lib/constants";
 import { Shell, PageHeader, DevLink, type NavItem } from "@/components/Shell";
 import { DevMeetings } from "@/components/dev/DevPanels";
@@ -67,12 +68,13 @@ export default async function DevPage({
   const openQuestions = questions.filter((q) => !q.answer).length;
   const filled = DETAIL_FIELDS.filter((f) => workspace.onboarding[f.key]?.trim()).length;
   const tasksDone = tasks.filter((t) => t.status === "done").length;
+  const toApprove = tasks.some(awaitingApproval);
   const thisWeekReport = weeklyReports.find((r) => r.week_start === currentWeekStart());
 
   const items: NavItem[] = [
     { key: "overview", label: "Overview", href: `/${slug}/dev?tab=overview`, meta: `${filled}/${DETAIL_FIELDS.length}`, attention: openQuestions > 0 },
     { key: "okrs", label: "OKRs", href: `/${slug}/dev?tab=okrs`, meta: requirements.length ? `${confirmed}/${requirements.length}` : undefined, attention: revisi > 0 },
-    { key: "kanban", label: "Kanban", href: `/${slug}/dev?tab=kanban`, meta: tasks.length ? `${tasksDone}/${tasks.length}` : undefined },
+    { key: "kanban", label: "Kanban", href: `/${slug}/dev?tab=kanban`, meta: tasks.length ? `${tasksDone}/${tasks.length}` : undefined, attention: toApprove },
     { key: "timeline", label: "Timeline", href: `/${slug}/dev?tab=timeline`, meta: objectives.length ? `${dated}/${objectives.length}` : undefined, attention: objectives.length > dated },
     {
       key: "reports",
