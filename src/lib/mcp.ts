@@ -2,7 +2,7 @@ import "server-only";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import * as data from "./data";
-import { DETAIL_FIELDS, baseUrl } from "./constants";
+import { DEPARTMENTS, DETAIL_FIELDS, TASK_COLUMNS, baseUrl } from "./constants";
 import { groupByObjective } from "@/components/client/format";
 import { progressMap } from "./okr";
 
@@ -18,7 +18,8 @@ const INSTRUCTIONS = `TehcHouse client dashboard. One workspace per client.
 - Before adding, check get_workspace to avoid duplicates; update existing items by id.
 - Important links (upsert_link): Drive, Figma, repos, staging. client_visible defaults to false (team only).
 - Client details (update_onboarding): fields marked public are shown to the client; keep internal notes in the private fields.
-- Kanban (upsert_task): break key results into concrete build tasks linked by key_result_id (or objective_id when no single key result fits). Linked done tasks drive key result progress. Statuses: backlog (not planned yet), todo (ready to pick up), in_progress, done. Assign tasks by team member name; call list_team to see who is on the team.
+- Kanban (upsert_task): break key results into concrete build tasks linked by key_result_id (or objective_id when no single key result fits). Linked done tasks drive key result progress. Statuses: backlog (not planned yet), todo (ready to pick up), in_progress, needs_approval (a draft waiting for a person), done. Assign tasks by team member name; call list_team to see who is on the team.
+- Agent work: when you act as a department agent, set department on the task, put the full draft and its source links in description, assign the approver, and move it to needs_approval. Only people approve: you can't mark agent tasks done, and you can't change a task that is approved. If a task has a review_note, it was sent back: fix it and move it to needs_approval again.
 - Weekly reports (draft_weekly_report): write drafts only; the team reviews and publishes them. Use short bullet lines starting with "- ". Base "done" and "in_progress" on the board.`;
 
 function ok(value: unknown) {
@@ -137,6 +138,10 @@ export function buildMcpServer(): McpServer {
             id: t.id,
             title: t.title,
             status: t.status,
+            department: t.department,
+            approved_at: t.approved_at,
+            // Enough for an agent to pick up its own open drafts in a new session.
+            ...(t.department && t.status !== "done" ? { description: t.description, review_note: t.review_note } : {}),
             assignees: t.assignee ? t.assignee.split(", ") : [],
             due_date: t.due_date,
             key_result_id: t.requirement_id,
@@ -300,7 +305,11 @@ export function buildMcpServer(): McpServer {
         id: z.string().uuid().optional(),
         title: z.string().optional(),
         description: z.string().optional(),
-        status: z.enum(["backlog", "todo", "in_progress", "done"]).optional(),
+        status: z.enum(TASK_COLUMNS.map((c) => c.key)).optional(),
+        department: z
+          .enum(DEPARTMENTS.map((d) => d.key))
+          .optional()
+          .describe("Set for agent work. Agent tasks go to needs_approval, never straight to done."),
         assignees: z
           .array(z.string())
           .optional()

@@ -47,6 +47,16 @@ Contoh prompt:
 - Sign-off bisa setelah semua item `Confirmed`. Item yang berubah setelah sign-off ditandai, klien perlu sign-off ulang.
 - Klien klik Request changes → otomatis jadi kartu "Revise: ..." di kolom To do Kanban.
 
+## Approval untuk kerjaan agent
+
+- Kartu dengan `department` = kerjaan agent. Alurnya: In progress > Needs approval > (Approved) > Done.
+- Assignee di kolom Needs approval = approver-nya. Muncul juga di Workload sebagai "to approve".
+- Approve hanya memberi tanda, tidak mengirim atau memposting apa pun. Pindahkan ke Done setelah beres.
+- Request changes wajib pakai catatan, kartu balik ke In progress.
+- Judul atau isi yang diubah setelah di-approve harus di-approve ulang.
+- AI lewat MCP tidak bisa approve, tidak bisa mengubah kartu yang sudah approved, dan tidak bisa menandai kartu agent jadi Done.
+- Halaman `/dev` tidak pakai login, jadi siapa pun yang punya link-nya bisa menekan Approve.
+
 ## Weekly reports
 
 - Draft hanya terlihat tim. Publish → muncul di tab Weekly updates klien.

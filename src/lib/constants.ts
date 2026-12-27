@@ -1,4 +1,4 @@
-import type { RequirementStatus, TaskStatus } from "./types";
+import type { Department, RequirementStatus, TaskStatus } from "./types";
 
 export type DetailField = {
   key: string;
@@ -61,7 +61,26 @@ export const TASK_COLUMNS: { key: TaskStatus; label: string }[] = [
   { key: "backlog", label: "Backlog" },
   { key: "todo", label: "To do" },
   { key: "in_progress", label: "In progress" },
+  { key: "needs_approval", label: "Needs approval" },
   { key: "done", label: "Done" },
+];
+
+/** Status dot on the board and in Workload. */
+export const TASK_DOT: Record<TaskStatus, string> = {
+  backlog: "bg-ink-4",
+  todo: "bg-ink-2",
+  in_progress: "bg-orange",
+  needs_approval: "border-2 border-orange",
+  done: "bg-blue",
+};
+
+export const DEPARTMENTS: { key: Department; label: string }[] = [
+  { key: "sales", label: "Sales" },
+  { key: "delivery", label: "Delivery" },
+  { key: "content", label: "Content" },
+  { key: "research", label: "Research" },
+  { key: "finance", label: "Finance" },
+  { key: "support", label: "Support" },
 ];
 
 export function baseUrl(): string {

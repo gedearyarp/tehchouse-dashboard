@@ -91,7 +91,9 @@ export interface Meeting {
   created_at: string;
 }
 
-export type TaskStatus = "backlog" | "todo" | "in_progress" | "done";
+export type TaskStatus = "backlog" | "todo" | "in_progress" | "needs_approval" | "done";
+
+export type Department = "sales" | "delivery" | "content" | "research" | "finance" | "support";
 
 export interface Task {
   id: string;
@@ -110,6 +112,12 @@ export interface Task {
   requirement_id: string | null;
   /** Linked objective; set whenever the task links to a key result too. */
   objective_id: string | null;
+  /** Set on work drafted by an agent. */
+  department: Department | null;
+  /** When a team member approved it. AI can never set this. */
+  approved_at: string | null;
+  /** What to change, from the last time it was sent back. */
+  review_note: string;
   sort_order: number;
   completed_at: string | null;
   created_by: string;
